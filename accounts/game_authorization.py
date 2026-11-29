@@ -37,6 +37,19 @@ def start(request, body):
 def approve(request):
     candidate = request.GET.get("code", "")
     context = {"candidate": candidate if re.fullmatch("[A-Z2-9]{8}", candidate) else ""}
+    if request.method == "GET" and context["candidate"]:
+        # The link the game opened, or showed as a QR code, names the request: the player goes
+        # straight to its confirmation, where the code is theirs to check against the game's
+        # screen. Nothing is authorized by a GET. Past the quota of code look-ups the page
+        # asks for the code, and the POST answers.
+        if allow_attempt("device-approve:" + str(request.user.pk), 15):
+            grant = GameAuthorization.objects.filter(
+                code_hash=digest(candidate), expires_at__gt=timezone.now(), user__isnull=True, denied=False,
+            ).first()
+            if grant:
+                context.update(code=candidate, device=grant.device_name)
+            else:
+                context["invalid"] = True
     if request.method == "POST":
         if not allow_attempt("device-approve:" + str(request.user.pk), 15):
             return problem(429, "RATE_LIMITED", "请稍后重试")

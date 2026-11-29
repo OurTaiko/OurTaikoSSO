@@ -132,6 +132,12 @@ class GameSession(models.Model):
     auth_version = models.PositiveIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(db_index=True)
+    # The game account it was traded for, and ends with: signing that device out (from the
+    # game or the 登录设备 page) or its expiry removes the sessions too. None for a session a
+    # service's own game/login gave.
+    account = models.ForeignKey(
+        "GameAccount", null=True, blank=True, on_delete=models.CASCADE, related_name="sessions"
+    )
 
 
 class GameAccount(models.Model):
