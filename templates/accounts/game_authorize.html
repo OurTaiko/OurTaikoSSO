@@ -3,7 +3,8 @@
 <h1>{% translate "授权 OurTaikoPlay 登录" %}</h1>
 {% if complete %}<p class="lead">{% translate "已授权，请返回游戏。" %}</p>
 {% elif denied %}<p class="lead">{% translate "已拒绝本次授权。" %}</p>
-{% else %}<form method="post" class="auth-form">{% csrf_token %}
+{% endif %}{% if game %}<div class="button-stack"><a class="pill full" href="{{ game }}">{% translate "返回游戏" %}</a></div>
+{% elif not complete and not denied %}<form method="post" class="auth-form">{% csrf_token %}{% if returns %}<input type="hidden" name="return" value="{{ returns }}">{% endif %}
 {% if code %}<p class="lead">{% translate "确认使用此账号登录游戏？" %}</p>
 <div class="device-card"><div class="device-account"><span class="mini-avatar">{% include 'accounts/avatar.html' with user=request.user size=40 %}</span><span><strong>{{ request.user.nickname }}</strong><small>@{{ request.user.username }}</small></span></div><p class="device-name"><svg><use href="#i-game"/></svg>{{ device }}</p><code class="user-code">{{ code }}</code><p class="fine-print">{% translate "核对自己游戏屏幕上的八位验证码" %}</p></div>
 <p class="fine-print">{% translate "仅授权你刚刚在自己设备上发起的请求。关闭页面即可取消。" %}</p>

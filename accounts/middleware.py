@@ -88,6 +88,10 @@ class ResponsePolicyMiddleware:
 
             viewer = urlsplit(VIEWER_ISSUER)
             form_action += " " + viewer.scheme + "://" + viewer.netloc
+        # A page whose form is answered with a redirect of its own says where to (the game's
+        # authorization page, back to the game).
+        if getattr(response, "form_action", ""):
+            form_action += " " + response.form_action
         if not getattr(response, "public_cache", False):
             response["Cache-Control"] = "no-store"
         image_sources = "'self' data:"
