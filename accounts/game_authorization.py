@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import JsonResponse
+from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -14,6 +14,20 @@ from .api import problem
 from .game_accounts import device_name, game_client, game_endpoint, issue_account
 from .models import GameAuthorization, User
 from .security import allow_attempt, client_ip, digest
+
+# A game that shows the page in a window of its own, on the device it runs on, opens it with
+# ?return=app: once the player has answered, the page goes to this address, which that window
+# takes as its end and no browser opens (RFC 8252 section 7.1, the game's own identifier as the
+# scheme). It tells the game only that the player is back. Nothing is carried in it: the game
+# still collects the account with the device code that it alone holds, so another application
+# that claimed the address would learn nothing. A page opened any other way (a browser, the QR
+# code read by a phone) has no such window and stays on the answer.
+GAME_RETURN_SCHEME = "org.ourtaiko.play"
+GAME_RETURN = GAME_RETURN_SCHEME + ":/login"
+
+
+class GameReturn(HttpResponseRedirect):
+    allowed_schemes = [GAME_RETURN_SCHEME]
 
 
 @game_endpoint("POST")
@@ -36,7 +50,8 @@ def start(request, body):
 @require_http_methods(["GET", "POST"])
 def approve(request):
     candidate = request.GET.get("code", "")
-    context = {"candidate": candidate if re.fullmatch("[A-Z2-9]{8}", candidate) else ""}
+    returns = (request.POST if request.method == "POST" else request.GET).get("return") == "app"
+    context = {"candidate": candidate if re.fullmatch("[A-Z2-9]{8}", candidate) else "", "returns": returns}
     if request.method == "GET" and context["candidate"]:
         # The link the game opened, or showed as a QR code, names the request: the player goes
         # straight to its confirmation, where the code is theirs to check against the game's
@@ -67,7 +82,13 @@ def approve(request):
             context.update(code=code, device=grant.device_name)
         else:
             context["invalid"] = True
-    return render(request, "accounts/game_authorize.html", context)
+    if returns and (context.get("complete") or context.get("denied")):
+        return GameReturn(GAME_RETURN)
+    response = render(request, "accounts/game_authorize.html", context)
+    if returns:
+        # Chromium applies form-action to where a form's POST is redirected to as well.
+        response.form_action = GAME_RETURN_SCHEME + ":"
+    return response
 
 
 @game_endpoint("POST")

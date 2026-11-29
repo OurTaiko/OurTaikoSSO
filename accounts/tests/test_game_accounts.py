@@ -1,9 +1,11 @@
 from datetime import timedelta
 from io import StringIO
 from ipaddress import ip_network
+from urllib.parse import urlsplit
 
 from django.core.management import call_command
 from django.db import connection
+from django.http import QueryDict
 from django.test import RequestFactory, TestCase, override_settings, skipUnlessDBFeature
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -92,6 +94,50 @@ class GameAccountTests(TestCase):
         token = self.poll_device(grant).json()["token"]
         self.assertEqual(self.session(token).json()["user"]["id"], self.user.pk)
         self.assertEqual(self.poll_device(grant).status_code, 410)
+
+    def test_a_page_the_game_showed_in_its_own_window_goes_back_to_the_game_once_answered(self):
+        self.client.force_login(self.user)
+        for answer, poll in [("yes", 200), ("no", 403)]:
+            with self.subTest(answer=answer):
+                grant = self.start_device()
+                page = self.client.get("/game/authorize/", {"code": grant["userCode"], "return": "app"})
+                self.assertContains(page, 'name="return" value="app"')
+                # Chromium would otherwise keep the player on the form.
+                self.assertTrue(page["Content-Security-Policy"].endswith("form-action 'self' org.ourtaiko.play:"))
+                answered = self.client.post("/game/authorize/",
+                                            {"code": grant["userCode"], "confirm": answer, "return": "app"})
+                self.assertEqual((answered.status_code, answered["Location"]), (302, "org.ourtaiko.play:/login"))
+                # The address carries nothing: the game learns the answer where it always did.
+                self.assertEqual(self.poll_device(grant).status_code, poll)
+        # A code typed into that window keeps the way back, and one that is no good stays on the page.
+        grant = self.start_device()
+        typed = self.client.post("/game/authorize/", {"code": grant["userCode"], "return": "app"})
+        self.assertContains(typed, 'name="return" value="app"')
+        self.assertContains(typed, 'name="confirm" value="yes"')
+        unknown = self.client.post("/game/authorize/", {"code": "ZZZZZZZZ", "confirm": "yes", "return": "app"})
+        self.assertContains(unknown, 'role="alert"')
+        self.assertContains(unknown, 'name="return" value="app"')
+
+    def test_a_page_opened_any_other_way_stays_on_the_answer(self):
+        self.client.force_login(self.user)
+        for mark in [{}, {"return": "https://example.com/"}, {"return": "APP"}]:
+            with self.subTest(mark=mark):
+                grant = self.start_device()
+                page = self.client.get("/game/authorize/", {"code": grant["userCode"], **mark})
+                self.assertNotContains(page, 'name="return"')
+                self.assertTrue(page["Content-Security-Policy"].endswith("form-action 'self'"))
+                answered = self.client.post("/game/authorize/", {"code": grant["userCode"], "confirm": "yes", **mark})
+                self.assertEqual(answered.status_code, 200)
+                self.assertNotIn("Location", answered)
+                self.assertEqual(self.poll_device(grant).status_code, 200)
+
+    def test_signing_in_first_keeps_the_way_back_to_the_game(self):
+        grant = self.start_device()
+        asked = self.client.get("/game/authorize/", {"code": grant["userCode"], "return": "app"})
+        self.assertEqual(asked.status_code, 302)
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(QueryDict(urlsplit(asked["Location"]).query)["next"]),
+                            'name="return" value="app"')
 
     def test_a_link_whose_code_is_unknown_or_used_asks_for_the_code_again(self):
         self.client.force_login(self.user)
