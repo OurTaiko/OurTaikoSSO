@@ -118,6 +118,27 @@ class GameAccountTests(TestCase):
         self.assertContains(unknown, 'role="alert"')
         self.assertContains(unknown, 'name="return" value="app"')
 
+    def test_a_page_in_the_browser_of_the_games_device_shows_the_answer_and_opens_the_game(self):
+        self.client.force_login(self.user)
+        for answer, poll in [("yes", 200), ("no", 403)]:
+            with self.subTest(answer=answer):
+                grant = self.start_device()
+                page = self.client.get("/game/authorize/", {"code": grant["userCode"], "return": "browser"})
+                self.assertContains(page, 'name="return" value="browser"')
+                self.assertNotIn("Refresh", page)
+                # No redirect follows this form: a browser would be left on it.
+                self.assertTrue(page["Content-Security-Policy"].endswith("form-action 'self'"))
+                answered = self.client.post("/game/authorize/",
+                                            {"code": grant["userCode"], "confirm": answer, "return": "browser"})
+                self.assertEqual(answered.status_code, 200)
+                self.assertEqual(answered["Refresh"], "0; url=org.ourtaiko.play:/login")
+                self.assertContains(answered, 'href="org.ourtaiko.play:/login"')
+                self.assertNotContains(answered, 'name="confirm"')
+                self.assertEqual(self.poll_device(grant).status_code, poll)
+        unknown = self.client.post("/game/authorize/", {"code": "ZZZZZZZZ", "confirm": "yes", "return": "browser"})
+        self.assertNotIn("Refresh", unknown)
+        self.assertContains(unknown, 'name="return" value="browser"')
+
     def test_a_page_opened_any_other_way_stays_on_the_answer(self):
         self.client.force_login(self.user)
         for mark in [{}, {"return": "https://example.com/"}, {"return": "APP"}]:
@@ -129,6 +150,8 @@ class GameAccountTests(TestCase):
                 answered = self.client.post("/game/authorize/", {"code": grant["userCode"], "confirm": "yes", **mark})
                 self.assertEqual(answered.status_code, 200)
                 self.assertNotIn("Location", answered)
+                self.assertNotIn("Refresh", answered)
+                self.assertNotContains(answered, "org.ourtaiko.play")
                 self.assertEqual(self.poll_device(grant).status_code, 200)
 
     def test_signing_in_first_keeps_the_way_back_to_the_game(self):

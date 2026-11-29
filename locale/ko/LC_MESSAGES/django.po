@@ -1063,6 +1063,10 @@ msgid "已拒绝本次授权。"
 msgstr "로그인 요청을 거절했습니다."
 
 #: templates/accounts/game_authorize.html
+msgid "返回游戏"
+msgstr "게임으로 돌아가기"
+
+#: templates/accounts/game_authorize.html
 msgid "确认使用此账号登录游戏？"
 msgstr "이 계정으로 게임에 로그인할까요?"
 

@@ -1064,6 +1064,10 @@ msgid "已拒绝本次授权。"
 msgstr "Authorization declined."
 
 #: templates/accounts/game_authorize.html
+msgid "返回游戏"
+msgstr "Return to the game"
+
+#: templates/accounts/game_authorize.html
 msgid "确认使用此账号登录游戏？"
 msgstr "Sign in to the game with this account?"
 
