@@ -1,6 +1,7 @@
-"""Game accounts: the game signs in once with a username and password and keeps a token
-that slides forward on each use. The token is only ever sent here; the game trades it
-for ordinary per-service game sessions, so business services keep their isolation."""
+"""Game accounts: the game signs in once (in the player's browser, or with a username and
+password) and keeps a token that slides forward on each use. The token is only ever sent
+here; the game trades it for ordinary per-service game sessions, so business services keep
+their isolation. A traded session belongs to its account and ends with it."""
 
 import json
 import re
@@ -167,6 +168,7 @@ def session(request, body):
 def logout(request, body):
     token = bearer(request)
     if token:
+        # The sessions traded for it go with it (GameSession.account).
         GameAccount.objects.filter(token_hash=digest(token)).delete()
     return JsonResponse({"ok": True})
 
@@ -195,6 +197,7 @@ def service_token(request, body):
         token_hash=digest(token),
         user=account.user,
         client=target,
+        account=account,
         auth_version=account.auth_version,
         expires_at=timezone.now() + timedelta(seconds=TOKEN_TTL),
     )

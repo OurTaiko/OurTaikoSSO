@@ -79,14 +79,47 @@ class GameAccountTests(TestCase):
         self.assertEqual(self.poll_device(grant).status_code, 202)
         self.assertEqual(self.client.get("/game/authorize/").status_code, 302)
         self.client.force_login(self.user)
+        # The link the game opens, or shows as a QR code, goes straight to the confirmation.
         preview = self.client.get("/game/authorize/", {"code": grant["userCode"]})
         self.assertNotContains(preview, grant["deviceCode"])
+        self.assertContains(preview, "Test 2P")
+        self.assertContains(preview, grant["userCode"])
+        self.assertContains(preview, 'name="confirm" value="yes"')
+        # A code typed into the page arrives at the same confirmation.
         self.assertContains(self.client.post("/game/authorize/", {"code": grant["userCode"]}), "Test 2P")
-        self.assertEqual(self.poll_device(grant).status_code, 202)
+        self.assertEqual(self.poll_device(grant).status_code, 202, "Looking at the confirmation authorizes nothing.")
         self.client.post("/game/authorize/", {"code": grant["userCode"], "confirm": "yes"})
         token = self.poll_device(grant).json()["token"]
         self.assertEqual(self.session(token).json()["user"]["id"], self.user.pk)
         self.assertEqual(self.poll_device(grant).status_code, 410)
+
+    def test_a_link_whose_code_is_unknown_or_used_asks_for_the_code_again(self):
+        self.client.force_login(self.user)
+        plain = self.client.get("/game/authorize/")
+        self.assertContains(plain, 'name="code"')
+        self.assertNotContains(plain, 'role="alert"')
+        unknown = self.client.get("/game/authorize/", {"code": "ZZZZZZZZ"})
+        self.assertContains(unknown, 'role="alert"')
+        self.assertContains(unknown, 'name="code"')
+        self.assertNotContains(unknown, 'name="confirm"')
+        self.assertNotContains(self.client.get("/game/authorize/", {"code": "not a code"}), 'role="alert"')
+        grant = self.start_device()
+        self.client.post("/game/authorize/", {"code": grant["userCode"], "confirm": "yes"})
+        used = self.client.get("/game/authorize/", {"code": grant["userCode"]})
+        self.assertContains(used, 'role="alert"')
+        self.assertNotContains(used, 'name="confirm"')
+
+    def test_code_look_ups_by_link_share_the_quota_of_typed_codes(self):
+        grant = self.start_device()
+        self.client.force_login(self.user)
+        for _ in range(15):
+            self.assertContains(self.client.get("/game/authorize/", {"code": grant["userCode"]}), 'name="confirm"')
+        # Past it the page asks for the code and looks nothing up; it is no error page.
+        over = self.client.get("/game/authorize/", {"code": grant["userCode"]})
+        self.assertEqual(over.status_code, 200)
+        self.assertNotContains(over, 'name="confirm"')
+        self.assertNotContains(over, 'role="alert"')
+        self.assertEqual(self.client.post("/game/authorize/", {"code": grant["userCode"]}).status_code, 429)
 
     @skipUnlessDBFeature("has_select_for_update")
     def test_approved_exchange_locks_user_before_authorization(self):
@@ -283,20 +316,53 @@ class GameAccountTests(TestCase):
         self.assertEqual(self.session(first).status_code, 401)
         self.assertEqual(self.session(second).status_code, 200)
 
+    def introspect(self, session):
+        return self.service("introspect", {"accessToken": session}).status_code
+
+    def test_signing_a_device_out_ends_the_sessions_traded_for_it(self):
+        first, second = self.token(), self.token()
+        mine, again, other = (self.trade(token).json()["accessToken"] for token in (first, first, second))
+        self.assertEqual(GameSession.objects.filter(account__isnull=False).count(), 3)
+        self.client.post(
+            "/api/v1/game/account/logout", {}, content_type="application/json", HTTP_AUTHORIZATION="Bearer " + first
+        )
+        self.assertEqual(self.introspect(mine), 401)
+        self.assertEqual(self.introspect(again), 401)
+        self.assertEqual(self.introspect(other), 200, "Another device's sessions are its own.")
+        self.assertEqual(GameSession.objects.count(), 1)
+
+    def test_a_session_of_a_services_own_login_belongs_to_no_account(self):
+        own = self.service("login", {"username": "player", "password": "Testing!4279"}).json()["accessToken"]
+        token = self.token()
+        self.assertIsNone(GameSession.objects.get(token_hash=digest(own)).account)
+        self.client.post(
+            "/api/v1/game/account/logout", {}, content_type="application/json", HTTP_AUTHORIZATION="Bearer " + token
+        )
+        self.assertEqual(self.introspect(own), 200)
+
     def test_sessions_page_lists_and_revokes_devices(self):
         token = self.token()
         self.client.force_login(self.user)
         page = self.client.get("/sessions/")
         self.assertContains(page, "Desk PC")
+        # The device is one row: the sessions traded for it are not listed beside it, and end
+        # with it. A session of a service's own login is a row of its own.
+        traded = self.trade(token).json()["accessToken"]
+        own = self.service("login", {"username": "player", "password": "Testing!4279"}).json()["accessToken"]
+        page = self.client.get("/sessions/")
+        self.assertEqual([game.token_hash for game in page.context["games"]], [digest(own)])
         response = self.client.post(
             "/sessions/revoke/", {"kind": "account", "key": GameAccount.objects.get().pk}
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.session(token).status_code, 401)
+        self.assertEqual(self.introspect(traded), 401)
+        self.assertEqual(self.introspect(own), 200)
 
     @override_settings(GAME_ACCOUNT_IDLE_DAYS=1)
     def test_cleanup_removes_expired_accounts(self):
-        self.token()
+        self.trade(self.token())
         GameAccount.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
         call_command("cleanup_auth", stdout=StringIO())
         self.assertFalse(GameAccount.objects.exists())
+        self.assertFalse(GameSession.objects.exists(), "An account's sessions do not outlive it.")

@@ -349,9 +349,11 @@ def sessions(request):
     browsers = BrowserSession.objects.filter(user=request.user, session_key__in=live_keys).order_by(
         "-created_at"
     )
-    games = GameSession.objects.filter(user=request.user, expires_at__gt=timezone.now()).select_related(
-        "client"
-    )
+    # A session traded for a game account is part of that device's sign-in, listed and ended
+    # with it; those here are the ones a service's own game/login gave.
+    games = GameSession.objects.filter(
+        user=request.user, expires_at__gt=timezone.now(), account__isnull=True
+    ).select_related("client")
     accounts = GameAccount.objects.filter(user=request.user, expires_at__gt=timezone.now()).order_by(
         "-last_used_at"
     )
