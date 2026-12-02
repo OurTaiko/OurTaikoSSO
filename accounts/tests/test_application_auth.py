@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.utils import timezone
 from oauth2_provider.models import AccessToken, Application
 
-from accounts.models import ApplicationAccess, ClientRole, GameSession, User
+from accounts.models import ApplicationAccess, ClientRole, GameSession, SocialAccount, User
 
 
 class UnifiedAuthenticationTests(TestCase):
@@ -60,6 +60,24 @@ class UnifiedAuthenticationTests(TestCase):
         self.access.save()
         self.assertEqual(self.api(client_id="fanmade", key="a" * 64).status_code, 401)
         self.assertEqual(self.api("game/introspect", body).status_code, 200)
+
+    def test_identity_tells_the_linked_platform_accounts(self):
+        def told():
+            return self.api("web/introspect", {"accessToken": self.token.token}).json()["user"]
+
+        self.assertEqual(told()["socialAccounts"], [])
+        link = SocialAccount.objects.create(
+            user=self.user, provider=SocialAccount.Provider.BILIBILI, external_id="4279", display_name="某 UP"
+        )
+        self.assertEqual(told()["socialAccounts"], [{"provider": "bilibili", "id": "4279"}])
+        self.assertNotIn("某 UP", str(told()))
+        login = self.api("game/login", {"username": "player", "password": "Testing!4279"}).json()
+        self.assertEqual(login["user"]["socialAccounts"], [{"provider": "bilibili", "id": "4279"}])
+        # Another account's binding is not this one's, and an unlinked one is gone at once.
+        other = User.objects.create_user(username="other", nickname="Other", password="Testing!4279")
+        link.user = other
+        link.save()
+        self.assertEqual(told()["socialAccounts"], [])
 
     def test_permissions_do_not_follow_application_ownership_or_other_apps(self):
         self.app.user = self.user

@@ -73,6 +73,16 @@ SCHEMAS = {
             "preferredLanguage": LANGUAGE,
             "emailVerified": {"type": "boolean"},
             "isAdmin": {"type": "boolean", "description": "是否是调用方这个应用的管理员。"},
+            "socialAccounts": {
+                "type": "array",
+                "items": obj(
+                    {
+                        "provider": {"type": "string", "enum": ["bilibili"]},
+                        "id": text("平台账号的 ID（哔哩哔哩是 UID）。"),
+                    }
+                ),
+                "description": "账号已绑定（已验证）的社交平台账号，按平台名称排序；不给出平台昵称。",
+            },
         },
         description="业务服务看到的账号。",
     ),
