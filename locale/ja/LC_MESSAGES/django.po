@@ -1105,3 +1105,136 @@ msgstr "このページは長く開かれていたか、すでに送信されて
 #: templates/accounts/notice.html
 msgid "刷新后重试"
 msgstr "更新してやり直す"
+
+#: accounts/bilibili.py
+msgid "你已经绑定了哔哩哔哩账号，请先解除绑定。"
+msgstr "すでに bilibili アカウントを連携しています。先に連携を解除してください。"
+
+#: accounts/bilibili.py
+msgid "请填写哔哩哔哩 UID 或个人空间地址。"
+msgstr "bilibili の UID または個人スペースの URL を入力してください。"
+
+#: accounts/bilibili.py
+msgid "没有找到这个哔哩哔哩账号，请核对 UID。"
+msgstr "この bilibili アカウントが見つかりません。UID を確認してください。"
+
+#: accounts/bilibili.py
+msgid "暂时无法读取哔哩哔哩资料，请稍后再试。"
+msgstr "現在 bilibili のプロフィールを読み取れません。しばらくしてからもう一度お試しください。"
+
+#: accounts/bilibili.py
+msgid "签名里还没有找到验证码。保存签名后可能要等一会儿才生效，请稍后再试。"
+msgstr "署名にまだ認証コードが見つかりません。保存した署名が反映されるまで時間がかかることがあります。しばらくしてからもう一度お試しください。"
+
+#: accounts/bilibili.py
+msgid "这个哔哩哔哩账号已绑定到另一个 OurTaiko 账号，请先在那个账号解除绑定。"
+msgstr "この bilibili アカウントは別の OurTaiko アカウントに連携されています。先にそちらで連携を解除してください。"
+
+#: accounts/bilibili.py
+msgid "哔哩哔哩账号已绑定，现在可以把签名改回去了。"
+msgstr "bilibili アカウントを連携しました。署名は元に戻してかまいません。"
+
+#: accounts/bilibili.py
+msgid "哔哩哔哩账号已解除绑定。"
+msgstr "bilibili アカウントの連携を解除しました。"
+
+#: templates/accounts/bilibili_link.html
+msgid "绑定哔哩哔哩账号"
+msgstr "bilibili アカウントを連携"
+
+#: templates/accounts/bilibili_link.html
+msgid "把一段验证码写进哔哩哔哩签名，证明这个账号是你的。"
+msgstr "認証コードを bilibili の署名に書いて、自分のアカウントであることを証明します。"
+
+#: templates/accounts/bilibili_link.html
+msgid "已绑定的账号"
+msgstr "連携中のアカウント"
+
+#: templates/accounts/bilibili_link.html
+msgid "验证时间"
+msgstr "認証日時"
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+#: templates/accounts/connections.html
+msgid "解除绑定"
+msgstr "連携を解除"
+
+#: templates/accounts/bilibili_link.html
+msgid "把验证码写进签名"
+msgstr "認証コードを署名に書く"
+
+#: templates/accounts/bilibili_link.html
+msgid "要绑定的账号：UID %(uid)s"
+msgstr "連携するアカウント：UID %(uid)s"
+
+#: templates/accounts/bilibili_link.html
+msgid "打开哔哩哔哩，进入「编辑资料」。"
+msgstr "bilibili を開き、「プロフィール編集」に進みます。"
+
+#: templates/accounts/bilibili_link.html
+msgid "把上面的验证码加进「个性签名」并保存，原有内容可以保留。"
+msgstr "上の認証コードを「署名」に追加して保存します。元の内容は残してかまいません。"
+
+#: templates/accounts/bilibili_link.html
+msgid "回到这里点「验证」。绑定成功后就可以把签名改回去。"
+msgstr "ここに戻って「認証」を押します。連携できたら署名は元に戻してかまいません。"
+
+#: templates/accounts/bilibili_link.html
+msgid "验证码 %(minutes)s 分钟内有效。别人让你把这样的验证码写进签名时不要照做，那会把你的哔哩哔哩账号绑定到对方的 OurTaiko 账号上。"
+msgstr "認証コードは %(minutes)s 分間有効です。他人からこのようなコードを署名に書くよう頼まれても応じないでください。あなたの bilibili アカウントが相手の OurTaiko アカウントに連携されてしまいます。"
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+msgid "验证"
+msgstr "認証"
+
+#: templates/accounts/bilibili_link.html
+msgid "你的哔哩哔哩账号"
+msgstr "あなたの bilibili アカウント"
+
+#: templates/accounts/bilibili_link.html
+msgid "一个 OurTaiko 账号只能绑定一个哔哩哔哩账号。"
+msgstr "1 つの OurTaiko アカウントに連携できる bilibili アカウントは 1 つです。"
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+msgid "UID 或个人空间地址"
+msgstr "UID または個人スペースの URL"
+
+#: templates/accounts/bilibili_link.html
+msgid "UID 是个人空间地址里的那串数字。"
+msgstr "UID は個人スペースの URL に含まれる数字です。"
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+msgid "获取验证码"
+msgstr "認証コードを取得"
+
+#: templates/accounts/bilibili_link.html
+msgid "我们只读取这个账号公开的昵称和签名，不会取得你的哔哩哔哩密码或登录状态。"
+msgstr "読み取るのは公開されているニックネームと署名だけです。bilibili のパスワードやログイン状態を取得することはありません。"
+
+#: templates/accounts/connections.html
+msgid "社交账号"
+msgstr "ソーシャルアカウント"
+
+#: templates/accounts/connections.html
+msgid "绑定你在其他平台的账号，证明它是你的。绑定不能用来登录。"
+msgstr "他のプラットフォームのアカウントを連携して、自分のものであることを示します。連携はログインには使えません。"
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+#: templates/accounts/connections.html
+msgid "哔哩哔哩"
+msgstr "bilibili"
+
+#: templates/accounts/connections.html
+msgid "已绑定：%(name)s（UID %(uid)s）"
+msgstr "連携済み：%(name)s（UID %(uid)s）"
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+#: templates/accounts/connections.html
+msgid "绑定"
+msgstr "連携"

@@ -4,7 +4,7 @@ from django.contrib.auth.views import LogoutView
 from django.urls import include, path
 from oauth2_provider import views as oauth_views
 
-from accounts import api, email_login, game_accounts, game_authorization, sakura_oidc_views, views
+from accounts import api, bilibili, email_login, game_accounts, game_authorization, sakura_oidc_views, views
 
 oauth_patterns = [
     path("authorize/", oauth_views.AuthorizationView.as_view(), name="authorize"),
@@ -24,6 +24,8 @@ urlpatterns = [
     path("login/sakura/callback/", sakura_oidc_views.sakura_callback, name="sakura-oidc-callback"),
     path("link/sakura/", sakura_oidc_views.start_sakura_link, name="sakura-oidc-link"),
     path("login/sakura/signup/", sakura_oidc_views.sakura_signup, name="sakura-oidc-signup"),
+    path("link/bilibili/", bilibili.link, name="bilibili-link"),
+    path("link/bilibili/unlink/", bilibili.unlink, name="bilibili-unlink"),
     path("login/", views.AccountLoginView.as_view(), name="login"),
     path("login/email/", email_login.start, name="email-login"),
     path("login/email/code/", email_login.verify, name="email-login-code"),

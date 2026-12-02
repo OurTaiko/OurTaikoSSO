@@ -282,6 +282,9 @@ h1, h2, .lead { text-wrap: balance; }
 .device-name { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hairline); color: var(--secondary); font-size: 15px; }
 .device-name svg { color: var(--sys-orange); }
 .user-code { display: block; margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--card); font-size: 28px; font-weight: 600; letter-spacing: 0.24em; text-align: center; text-indent: 0.24em; }
+.proof-code { margin-top: 0; background: var(--fill-soft); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 20px; letter-spacing: 0.04em; text-indent: 0; overflow-wrap: anywhere; user-select: all; }
+.steps { margin: 18px 0 0; padding-left: 1.4em; color: var(--secondary); font-size: 15px; }
+.steps li + li { margin-top: 6px; }
 
 /* Forms */
 .field { margin-bottom: 18px; text-align: left; }

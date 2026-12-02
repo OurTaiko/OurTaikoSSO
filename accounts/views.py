@@ -23,7 +23,7 @@ from oauth2_provider.models import AccessToken, Application, Grant, IDToken, Ref
 
 from . import avatars, mail
 from .forms import AvatarForm, EmailForm, LoginForm, ProfileForm, RegistrationForm, VerifiedPasswordResetForm
-from .models import BrowserSession, ExternalLink, GameAccount, GameSession, User
+from .models import BrowserSession, ExternalLink, GameAccount, GameSession, SocialAccount, User
 from .security import allow_attempt, client_ip, revoke_user_tokens
 
 
@@ -433,7 +433,7 @@ def connections(request):
     return render(
         request,
         "accounts/connections.html",
-        {"active": "connections", "apps": apps, "game_apps": games, "linked_app_ids": linked, "sakura_link_enabled": settings.SAKURA_REVERSE_OIDC_ENABLED and settings.SAKURA_REVERSE_LINK_ENABLED, "sakura_linked": ExternalLink.objects.filter(user=request.user, application__client_id="Sakura").exists()},
+        {"active": "connections", "apps": apps, "game_apps": games, "linked_app_ids": linked, "sakura_link_enabled": settings.SAKURA_REVERSE_OIDC_ENABLED and settings.SAKURA_REVERSE_LINK_ENABLED, "sakura_linked": ExternalLink.objects.filter(user=request.user, application__client_id="Sakura").exists(), "bilibili_link_enabled": settings.BILIBILI_LINK_ENABLED, "bilibili": SocialAccount.objects.filter(user=request.user, provider=SocialAccount.Provider.BILIBILI).first()},
     )
 
 

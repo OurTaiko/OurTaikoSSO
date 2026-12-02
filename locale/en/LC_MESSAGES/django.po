@@ -1106,3 +1106,136 @@ msgstr "This page was open too long or has already been sent. Refresh the page a
 #: templates/accounts/notice.html
 msgid "刷新后重试"
 msgstr "Refresh and try again"
+
+#: accounts/bilibili.py
+msgid "你已经绑定了哔哩哔哩账号，请先解除绑定。"
+msgstr "You have already linked a bilibili account. Unlink it first."
+
+#: accounts/bilibili.py
+msgid "请填写哔哩哔哩 UID 或个人空间地址。"
+msgstr "Enter a bilibili UID or the address of a bilibili space."
+
+#: accounts/bilibili.py
+msgid "没有找到这个哔哩哔哩账号，请核对 UID。"
+msgstr "No bilibili account has this UID. Check the UID."
+
+#: accounts/bilibili.py
+msgid "暂时无法读取哔哩哔哩资料，请稍后再试。"
+msgstr "Cannot read the bilibili profile right now. Try again later."
+
+#: accounts/bilibili.py
+msgid "签名里还没有找到验证码。保存签名后可能要等一会儿才生效，请稍后再试。"
+msgstr "The code is not in the signature yet. A saved signature can take a while to show; try again shortly."
+
+#: accounts/bilibili.py
+msgid "这个哔哩哔哩账号已绑定到另一个 OurTaiko 账号，请先在那个账号解除绑定。"
+msgstr "This bilibili account is linked to another OurTaiko account. Unlink it there first."
+
+#: accounts/bilibili.py
+msgid "哔哩哔哩账号已绑定，现在可以把签名改回去了。"
+msgstr "bilibili account linked. You can change your signature back now."
+
+#: accounts/bilibili.py
+msgid "哔哩哔哩账号已解除绑定。"
+msgstr "bilibili account unlinked."
+
+#: templates/accounts/bilibili_link.html
+msgid "绑定哔哩哔哩账号"
+msgstr "Link a bilibili account"
+
+#: templates/accounts/bilibili_link.html
+msgid "把一段验证码写进哔哩哔哩签名，证明这个账号是你的。"
+msgstr "Put a code in your bilibili signature to prove the account is yours."
+
+#: templates/accounts/bilibili_link.html
+msgid "已绑定的账号"
+msgstr "Linked account"
+
+#: templates/accounts/bilibili_link.html
+msgid "验证时间"
+msgstr "Verified"
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+#: templates/accounts/connections.html
+msgid "解除绑定"
+msgstr "Unlink"
+
+#: templates/accounts/bilibili_link.html
+msgid "把验证码写进签名"
+msgstr "Put the code in your signature"
+
+#: templates/accounts/bilibili_link.html
+msgid "要绑定的账号：UID %(uid)s"
+msgstr "Account to link: UID %(uid)s"
+
+#: templates/accounts/bilibili_link.html
+msgid "打开哔哩哔哩，进入「编辑资料」。"
+msgstr "Open bilibili and go to “Edit profile”."
+
+#: templates/accounts/bilibili_link.html
+msgid "把上面的验证码加进「个性签名」并保存，原有内容可以保留。"
+msgstr "Add the code above to your signature and save. You may keep what is already there."
+
+#: templates/accounts/bilibili_link.html
+msgid "回到这里点「验证」。绑定成功后就可以把签名改回去。"
+msgstr "Come back here and choose “Verify”. Once linked, you can change your signature back."
+
+#: templates/accounts/bilibili_link.html
+msgid "验证码 %(minutes)s 分钟内有效。别人让你把这样的验证码写进签名时不要照做，那会把你的哔哩哔哩账号绑定到对方的 OurTaiko 账号上。"
+msgstr "The code is valid for %(minutes)s minutes. If someone else asks you to put a code like this in your signature, do not: it would link your bilibili account to their OurTaiko account."
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+msgid "验证"
+msgstr "Verify"
+
+#: templates/accounts/bilibili_link.html
+msgid "你的哔哩哔哩账号"
+msgstr "Your bilibili account"
+
+#: templates/accounts/bilibili_link.html
+msgid "一个 OurTaiko 账号只能绑定一个哔哩哔哩账号。"
+msgstr "One OurTaiko account can link one bilibili account."
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+msgid "UID 或个人空间地址"
+msgstr "UID or space address"
+
+#: templates/accounts/bilibili_link.html
+msgid "UID 是个人空间地址里的那串数字。"
+msgstr "The UID is the number in the address of your space."
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+msgid "获取验证码"
+msgstr "Get a code"
+
+#: templates/accounts/bilibili_link.html
+msgid "我们只读取这个账号公开的昵称和签名，不会取得你的哔哩哔哩密码或登录状态。"
+msgstr "We only read the public name and signature of the account, never your bilibili password or sign-in."
+
+#: templates/accounts/connections.html
+msgid "社交账号"
+msgstr "Social accounts"
+
+#: templates/accounts/connections.html
+msgid "绑定你在其他平台的账号，证明它是你的。绑定不能用来登录。"
+msgstr "Link your accounts on other platforms to show they are yours. A link cannot be used to sign in."
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+#: templates/accounts/connections.html
+msgid "哔哩哔哩"
+msgstr "bilibili"
+
+#: templates/accounts/connections.html
+msgid "已绑定：%(name)s（UID %(uid)s）"
+msgstr "Linked: %(name)s (UID %(uid)s)"
+
+#: accounts/bilibili.py
+#: templates/accounts/bilibili_link.html
+#: templates/accounts/connections.html
+msgid "绑定"
+msgstr "Link"

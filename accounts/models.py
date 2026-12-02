@@ -209,6 +209,33 @@ class ExternalLink(models.Model):
         ]
 
 
+class SocialAccount(models.Model):
+    """An account on a social platform that an OurTaiko account has proved it controls.
+
+    Unlike ExternalLink the platform is not an Application of ours and never calls us: the person
+    proves control themselves (see accounts/bilibili.py) and may remove the binding themselves.
+    Within one platform the binding is one-to-one.
+    """
+
+    class Provider(models.TextChoices):
+        BILIBILI = "bilibili", "哔哩哔哩"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="social_accounts")
+    provider = models.CharField(max_length=16, choices=Provider.choices, verbose_name="平台")
+    external_id = models.CharField(max_length=64, verbose_name="平台账号 ID")
+    # The platform's name for the account when it was verified; shown to its owner, never trusted.
+    display_name = models.CharField(max_length=64, blank=True, verbose_name="平台昵称")
+    verified_at = models.DateTimeField(auto_now_add=True, verbose_name="验证时间")
+
+    class Meta:
+        verbose_name = "社交账号绑定"
+        verbose_name_plural = "社交账号绑定"
+        constraints = [
+            models.UniqueConstraint(fields=["provider", "user"], name="sso_unique_social_user"),
+            models.UniqueConstraint(fields=["provider", "external_id"], name="sso_unique_social_id"),
+        ]
+
+
 class ExternalAudit(models.Model):
     """One row per authenticated call to the external interface, kept EXTERNAL_AUDIT_DAYS days.
 

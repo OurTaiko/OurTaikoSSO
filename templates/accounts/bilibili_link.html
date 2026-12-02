@@ -1,0 +1,13 @@
+{% extends 'accounts/shell.html' %}{% load i18n %}{% block title %}{% translate '绑定哔哩哔哩账号' %}{% endblock %}
+{% block hero %}<header class="page-hero"><div class="wrap"><h1>{% translate '绑定哔哩哔哩账号' %}</h1><p class="lead">{% translate '把一段验证码写进哔哩哔哩签名，证明这个账号是你的。' %}</p></div></header>{% endblock %}
+{% block content %}
+{% if error %}<div class="notice error" role="alert"><svg><use href="#i-alert"/></svg><span>{{ error }}</span></div>{% endif %}
+{% if linked %}
+<section class="group"><header><h2>{% translate '已绑定的账号' %}</h2></header><div class="card"><dl class="details"><div><dt>{% translate '昵称' %}</dt><dd>{{ linked.display_name }}</dd></div><div><dt>UID</dt><dd><code>{{ linked.external_id }}</code></dd></div><div><dt>{% translate '验证时间' %}</dt><dd>{{ linked.verified_at|date:'DATETIME_FORMAT' }}</dd></div></dl><form method="post" action="{% url 'bilibili-unlink' %}" class="card-section">{% csrf_token %}<div class="card-actions"><button class="pill ghost danger">{% translate '解除绑定' %}</button></div></form></div></section>
+{% elif pending %}
+<section class="group"><header><h2>{% translate '把验证码写进签名' %}</h2><p>{% blocktranslate with uid=pending.uid %}要绑定的账号：UID {{ uid }}{% endblocktranslate %}</p></header><div class="card"><div class="card-section"><code class="user-code proof-code">{{ pending.code }}</code><ol class="steps"><li>{% translate '打开哔哩哔哩，进入「编辑资料」。' %}</li><li>{% translate '把上面的验证码加进「个性签名」并保存，原有内容可以保留。' %}</li><li>{% translate '回到这里点「验证」。绑定成功后就可以把签名改回去。' %}</li></ol><p class="fine-print">{% blocktranslate %}验证码 {{ minutes }} 分钟内有效。别人让你把这样的验证码写进签名时不要照做，那会把你的哔哩哔哩账号绑定到对方的 OurTaiko 账号上。{% endblocktranslate %}</p></div><form method="post" class="card-section">{% csrf_token %}<div class="card-actions"><button class="pill ghost" name="action" value="cancel">{% translate '取消' %}</button><button class="pill" name="action" value="verify">{% translate '验证' %}</button></div></form></div></section>
+{% else %}
+<section class="group"><header><h2>{% translate '你的哔哩哔哩账号' %}</h2><p>{% translate '一个 OurTaiko 账号只能绑定一个哔哩哔哩账号。' %}</p></header><div class="card"><form method="post" class="card-section">{% csrf_token %}<div class="field"><label for="bilibili-uid">{% translate 'UID 或个人空间地址' %}</label><input id="bilibili-uid" name="uid" value="{{ uid }}" maxlength="200" required inputmode="url" autocomplete="off" placeholder="https://space.bilibili.com/…"><div class="field-help">{% translate 'UID 是个人空间地址里的那串数字。' %}</div></div><div class="card-actions"><button class="pill" name="action" value="start">{% translate '获取验证码' %}</button></div></form></div></section>
+{% endif %}
+<p class="footnote"><svg><use href="#i-lock"/></svg><span>{% translate '我们只读取这个账号公开的昵称和签名，不会取得你的哔哩哔哩密码或登录状态。' %}</span></p>
+{% endblock %}
