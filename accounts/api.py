@@ -104,6 +104,15 @@ def user_payload(user, client):
         "preferredLanguage": user.preferred_language,
         "emailVerified": user.email_verified,
         "isAdmin": ClientRole.objects.filter(user=user, client=client, is_admin=True).exists(),
+        # The platform accounts the account has proved are its own (accounts/bilibili.py), by
+        # platform: which platform, and the platform's ID of the account (bilibili's UID). The
+        # platform's name for it is not told: it was read once and is not kept up.
+        "socialAccounts": [
+            {"provider": provider, "id": external_id}
+            for provider, external_id in user.social_accounts.order_by("provider").values_list(
+                "provider", "external_id"
+            )
+        ],
     }
 
 
