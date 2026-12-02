@@ -14,7 +14,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_http_methods
 from oauth2_provider.models import Application
 
-from .models import ApplicationAccess, ClientRole, ExternalAudit, ExternalLink, User
+from .models import ApplicationAccess, ClientRole, ExternalAudit, ExternalLink, SocialAccount, User
 
 
 @admin.register(User)
@@ -223,6 +223,29 @@ class ExternalLinkAdmin(admin.ModelAdmin):
         messages.warning(
             request, f"已删除 OurTaiko 一侧的绑定。请通知 {obj.application.name} 删除外部账号 {obj.external_id} 的绑定。"
         )
+
+
+@admin.register(SocialAccount)
+class SocialAccountAdmin(admin.ModelAdmin):
+    """Bindings are made and removed by their owners (/link/bilibili/). A superuser may remove one,
+    for instance when the owner of a bilibili account cannot reach the OurTaiko account it is on.
+    """
+
+    list_display = ("provider", "user", "external_id", "display_name", "verified_at")
+    list_select_related = ("user",)
+    list_filter = ("provider",)
+    search_fields = ("user__username", "user__id", "external_id", "display_name")
+    readonly_fields = ("provider", "user", "external_id", "display_name", "verified_at")
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
 
 
 @admin.register(ExternalAudit)
