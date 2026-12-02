@@ -84,6 +84,8 @@ def service_endpoint(capability, *, external=False):
                 return fail(400, "REQUEST_INVALID", "请求必须是 JSON 对象")
             return view(request, client, body)
 
+        # What accounts.openapi describes this route by.
+        wrapped.api = {"caller": "service", "method": "POST", "capability": capability, "external": external}
         return wrapped
 
     return decorator

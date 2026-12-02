@@ -1,0 +1,2941 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "OurTaiko 账号中心接口",
+    "version": "1",
+    "description": "账号中心（OurTaikoSSO）给业务后端、游戏和网站用的接口。由 `python manage.py export_openapi` 从路由导出，不要手工修改。\n\n- `/internal/v1/`：业务后端调用，用 `X-Service-ID` 和 `X-Service-Key` 表明身份，不能带 `Origin`。\n- `/api/v1/game/`：游戏调用，不能带 `Origin`，答复从不缓存。\n- `/o/`：OIDC 授权码 + PKCE，网站登录用。\n\n除外源接口以外，失败答复都是 `{code, message}`；按 `code` 分支。"
+  },
+  "servers": [
+    {
+      "url": "https://sso.ourtaiko.org",
+      "description": "正式环境"
+    }
+  ],
+  "tags": [
+    {
+      "name": "业务后端：游戏会话",
+      "description": "业务后端替游戏登录、验证和撤销游戏会话。"
+    },
+    {
+      "name": "业务后端：网站令牌",
+      "description": "业务后端验证和撤销它自己的 OIDC 令牌。"
+    },
+    {
+      "name": "业务后端：用户资料",
+      "description": "批量查询公开的昵称和头像。"
+    },
+    {
+      "name": "业务后端：外源账号",
+      "description": "把 OurTaiko 账号和调用方平台自己的账号绑定。答复使用 Envelope。"
+    },
+    {
+      "name": "游戏",
+      "description": "游戏本身调用：登录、浏览器授权、换取各业务服务的游戏会话。"
+    },
+    {
+      "name": "OAuth 2.0 与 OIDC",
+      "description": "网站登录：授权码 + PKCE。由 Django OAuth Toolkit 提供。"
+    },
+    {
+      "name": "运行状态",
+      "description": "存活与就绪检查，以及头像文件。"
+    }
+  ],
+  "paths": {
+    "/.well-known/openid-configuration": {
+      "get": {
+        "operationId": "oidc_ConnectDiscoveryInfoView",
+        "tags": [
+          "OAuth 2.0 与 OIDC"
+        ],
+        "summary": "OIDC Discovery 文档",
+        "description": "签发者是账号中心的根地址；客户端应当从这里读各端点的地址。",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenID Provider 元数据。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/game/account/device": {
+      "post": {
+        "operationId": "game_authorization_start",
+        "tags": [
+          "游戏"
+        ],
+        "summary": "发起浏览器授权登录",
+        "description": "游戏让玩家在浏览器打开 `/game/authorize/?code=<userCode>` 确认，同时每 `interval` 秒用 `deviceCode` 轮询 `/api/v1/game/account/device/token`。",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "授权请求已建立。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deviceCode": {
+                      "type": "string",
+                      "description": "只有游戏持有的凭据，用来领取结果。",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "userCode": {
+                      "type": "string",
+                      "description": "给玩家核对的 8 位码。",
+                      "pattern": "^[A-HJ-NP-Z2-9]{8}$"
+                    },
+                    "expiresIn": {
+                      "type": "integer",
+                      "enum": [
+                        300
+                      ],
+                      "description": "有效秒数。"
+                    },
+                    "interval": {
+                      "type": "integer",
+                      "enum": [
+                        5
+                      ],
+                      "description": "轮询间隔秒数。"
+                    }
+                  },
+                  "required": [
+                    "deviceCode",
+                    "userCode",
+                    "expiresIn",
+                    "interval"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `GAME_DISABLED`：游戏登录暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`：尝试过多，按 `Retry-After` 等待。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "等待的秒数。"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceName": {
+                    "type": "string",
+                    "description": "设备名；取前 80 个可见字符。"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/game/account/device/token": {
+      "post": {
+        "operationId": "game_authorization_exchange",
+        "tags": [
+          "游戏"
+        ],
+        "summary": "轮询浏览器授权的结果",
+        "description": "领取成功后这个授权请求随即作废。",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "玩家已确认，账号令牌已签发。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameAccount"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "玩家还没有回答，继续轮询。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pending": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "pending"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `DEVICE_DENIED`：玩家拒绝了。`AUTHORIZATION_INVALID`：确认之后账号的登录状态改变或游戏登录被停用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "`DEVICE_EXPIRED`：授权请求不存在、已过期或已被领取。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`SLOW_DOWN`：轮询太快，按 `Retry-After` 等待。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "等待的秒数。"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "deviceCode": {
+                    "type": "string",
+                    "description": "发起时得到的凭据。",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "deviceCode"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/game/account/login": {
+      "post": {
+        "operationId": "game_accounts_login",
+        "tags": [
+          "游戏"
+        ],
+        "summary": "用登录名和密码登录游戏账号",
+        "description": "",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "已登录。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`LOGIN_INVALID`：登录名或密码不正确，或登录状态在签发前改变。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `GAME_DISABLED`：游戏登录暂不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`：尝试过多，按 `Retry-After` 等待。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "等待的秒数。"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "description": "登录名，不分大小写。",
+                    "maxLength": 24
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "密码。",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "format": "password"
+                  },
+                  "deviceName": {
+                    "type": "string",
+                    "description": "设备名，显示在「登录设备」里；取前 80 个可见字符。"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "username",
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/game/account/logout": {
+      "post": {
+        "operationId": "game_accounts_logout",
+        "tags": [
+          "游戏"
+        ],
+        "summary": "登出游戏账号",
+        "description": "同时撤销用这个账号令牌换出的全部游戏会话。没有带令牌或令牌无效时同样答复成功。",
+        "security": [
+          {
+            "GameAccount": []
+          },
+          {}
+        ],
+        "responses": {
+          "200": {
+            "description": "已登出。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/game/account/session": {
+      "get": {
+        "operationId": "game_accounts_session",
+        "tags": [
+          "游戏"
+        ],
+        "summary": "读取当前游戏账号",
+        "description": "每次使用把到期时间向后推（闲置 30 天后失效）。",
+        "security": [
+          {
+            "GameAccount": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "账号有效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "expiresAt": {
+                      "type": "string",
+                      "description": "到期时间。",
+                      "format": "date-time"
+                    },
+                    "user": {
+                      "$ref": "#/components/schemas/AccountUser"
+                    }
+                  },
+                  "required": [
+                    "expiresAt",
+                    "user"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`：没有令牌、令牌无效或已过期。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 GET。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/game/tokens": {
+      "post": {
+        "operationId": "game_accounts_service_token",
+        "tags": [
+          "游戏"
+        ],
+        "summary": "用游戏账号换取某个业务服务的游戏会话",
+        "description": "答复与该服务自己的 `game/login` 相同；换出的会话随账号令牌一起失效。",
+        "security": [
+          {
+            "GameAccount": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "会话已签发。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHORIZED`：没有令牌、令牌无效或已过期。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：该服务不接受游戏账号登录。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "service": {
+                    "type": "string",
+                    "description": "业务服务的 client_id。",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "service"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/avatars/{user_id}/{digest}.webp": {
+      "get": {
+        "operationId": "views_avatar",
+        "tags": [
+          "运行状态"
+        ],
+        "summary": "头像文件",
+        "description": "地址按内容命名：换头像就换地址，所以可以永久缓存。配置了头像 CDN 时改为跳转到 CDN。",
+        "security": [],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "账号 ID。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "required": true,
+            "description": "头像内容的摘要。",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "WebP 图片。",
+            "content": {
+              "image/webp": {}
+            }
+          },
+          "302": {
+            "description": "跳转到头像 CDN 上的同一个文件。"
+          },
+          "404": {
+            "description": "账号不存在、已停用，或这不是它现在的头像。"
+          },
+          "503": {
+            "description": "头像存储暂时读不到。"
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "views_health",
+        "tags": [
+          "运行状态"
+        ],
+        "summary": "进程是否在运行",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "在运行。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/external/link": {
+      "post": {
+        "operationId": "api_external_link",
+        "tags": [
+          "业务后端：外源账号"
+        ],
+        "summary": "把一个账号和调用方平台的账号绑定",
+        "description": "账号必须此刻持有本应用有效的访问令牌（刚通过 OIDC 登录）。重复提交同一对 ID 总是成功。绑定不能通过接口解除。每次调用都记入审计。\n\n需要应用权限「允许外源账号查询和绑定」（`allow_external_link`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已绑定。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "账号 ID，32 位小写十六进制。",
+                              "pattern": "^[0-9a-f]{32}$"
+                            },
+                            "externalId": {
+                              "type": "string",
+                              "description": "调用方平台的账号 ID。"
+                            },
+                            "linkedAt": {
+                              "type": "string",
+                              "description": "绑定时间。",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "externalId",
+                            "linkedAt"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`：账号不存在或没有刚登录过本应用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALREADY_LINKED`：任意一边已经绑定了别的账号。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`：尝试过多，按 `Retry-After` 等待。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "等待的秒数。"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "账号 ID，32 位小写十六进制。",
+                    "pattern": "^[0-9a-f]{32}$"
+                  },
+                  "externalId": {
+                    "type": "string",
+                    "description": "调用方平台的账号 ID。",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "externalId"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/external/lookup": {
+      "post": {
+        "operationId": "api_external_lookup",
+        "tags": [
+          "业务后端：外源账号"
+        ],
+        "summary": "查询一个刚在本应用登录过的账号的邮箱",
+        "description": "只有已经和本应用绑定、或者此刻持有本应用有效访问令牌的账号查得到；不存在、已停用和无权查看是同一个答复。每次调用都记入审计。\n\n需要应用权限「允许外源账号查询和绑定」（`allow_external_link`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "账号资料。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "账号 ID，32 位小写十六进制。",
+                              "pattern": "^[0-9a-f]{32}$"
+                            },
+                            "nickname": {
+                              "type": "string",
+                              "description": "昵称。"
+                            },
+                            "email": {
+                              "type": "string",
+                              "description": "已验证的邮箱。",
+                              "format": "email"
+                            },
+                            "emailVerified": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
+                            "externalId": {
+                              "type": "string",
+                              "description": "已绑定的对方账号 ID，没有绑定时为 null；只在请求了 `withExternalId` 时出现。",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nickname",
+                            "email",
+                            "emailVerified"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`：账号不存在或无权查看。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`EMAIL_UNVERIFIED`：账号的邮箱没有验证。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`：尝试过多，按 `Retry-After` 等待。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "等待的秒数。"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "账号 ID，32 位小写十六进制。",
+                    "pattern": "^[0-9a-f]{32}$"
+                  },
+                  "withExternalId": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "传 true 时答复多一个 `externalId`。"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/game/introspect": {
+      "post": {
+        "operationId": "api_introspect",
+        "tags": [
+          "业务后端：游戏会话"
+        ],
+        "summary": "验证本服务的游戏会话",
+        "description": "需要应用权限「允许游戏登录和会话接口」（`allow_game`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "会话有效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntrospectedSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。 `UNAUTHORIZED`：会话无效、已过期，或不是本服务的。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accessToken": {
+                    "type": "string",
+                    "description": "某个业务服务的游戏会话令牌，64 位小写十六进制。",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "accessToken"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/game/login": {
+      "post": {
+        "operationId": "api_game_login",
+        "tags": [
+          "业务后端：游戏会话"
+        ],
+        "summary": "用登录名和密码为游戏签发本服务的会话",
+        "description": "需要应用权限「允许游戏登录和会话接口」（`allow_game`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "会话已签发。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。 `LOGIN_INVALID`：登录名或密码不正确，或登录状态在签发前改变。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`：尝试过多，按 `Retry-After` 等待。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "等待的秒数。"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "description": "登录名，不分大小写。",
+                    "maxLength": 24
+                  },
+                  "password": {
+                    "type": "string",
+                    "description": "密码。",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "format": "password"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "username",
+                  "password"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/game/revoke": {
+      "post": {
+        "operationId": "api_revoke",
+        "tags": [
+          "业务后端：游戏会话"
+        ],
+        "summary": "撤销本服务的游戏会话",
+        "description": "会话不存在时同样答复成功。\n\n需要应用权限「允许游戏登录和会话接口」（`allow_game`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已撤销或本来就不存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accessToken": {
+                    "type": "string",
+                    "description": "某个业务服务的游戏会话令牌，64 位小写十六进制。",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "accessToken"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/users/lookup": {
+      "post": {
+        "operationId": "api_profiles_at_internal_v1_users_lookup",
+        "tags": [
+          "业务后端：用户资料"
+        ],
+        "summary": "按账号 ID 批量查询公开资料（旧地址）",
+        "description": "只为兼容保留，与 `/internal/v1/users/lookup-by-id` 完全相同；新的调用方用后者。\n\n需要应用权限「允许用户资料查询」（`allow_profiles`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查到的账号。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicProfile"
+                      }
+                    }
+                  },
+                  "required": [
+                    "users"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "deprecated": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "description": "账号 ID，32 位小写十六进制。",
+                      "pattern": "^[0-9a-f]{32}$"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "userIds"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/users/lookup-by-id": {
+      "post": {
+        "operationId": "api_profiles",
+        "tags": [
+          "业务后端：用户资料"
+        ],
+        "summary": "按账号 ID 批量查询公开资料",
+        "description": "不存在或已停用的账号不出现在答复里；顺序不保证。\n\n需要应用权限「允许用户资料查询」（`allow_profiles`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查到的账号。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublicProfile"
+                      }
+                    }
+                  },
+                  "required": [
+                    "users"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "description": "账号 ID，32 位小写十六进制。",
+                      "pattern": "^[0-9a-f]{32}$"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "userIds"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/users/lookup-by-username": {
+      "post": {
+        "operationId": "api_profiles_by_username",
+        "tags": [
+          "业务后端：用户资料"
+        ],
+        "summary": "按登录名批量查询公开资料",
+        "description": "按整个登录名匹配，不分大小写；答复里的登录名保持注册时的写法。\n\n需要应用权限「允许用户资料查询」（`allow_profiles`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "查到的账号。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "users": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "账号 ID，32 位小写十六进制。",
+                            "pattern": "^[0-9a-f]{32}$"
+                          },
+                          "username": {
+                            "type": "string",
+                            "description": "登录名。"
+                          },
+                          "nickname": {
+                            "type": "string",
+                            "description": "昵称。"
+                          },
+                          "avatarUrl": {
+                            "type": "string",
+                            "description": "头像地址；没有头像时为空字符串。"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "username",
+                          "nickname",
+                          "avatarUrl"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "users"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "usernames": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "description": "登录名，1–24 个字符，不含空白。",
+                      "pattern": "^\\S{1,24}$"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "usernames"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/users/search": {
+      "post": {
+        "operationId": "api_search_profiles",
+        "tags": [
+          "业务后端：用户资料"
+        ],
+        "summary": "按昵称搜索账号 ID",
+        "description": "昵称包含 `query`（不分大小写）的启用账号，按 ID 升序，一次至多 1000 个。\n\n需要应用权限「允许用户资料查询」（`allow_profiles`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "一页结果。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "userIds": {
+                      "type": "array",
+                      "maxItems": 1000,
+                      "items": {
+                        "type": "string",
+                        "description": "账号 ID，32 位小写十六进制。",
+                        "pattern": "^[0-9a-f]{32}$"
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "description": "还有下一页时是本页最后一个 ID，否则为空字符串。"
+                    }
+                  },
+                  "required": [
+                    "userIds",
+                    "next"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "description": "要找的文字。",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "after": {
+                    "type": "string",
+                    "description": "上一页答复的 `next`；第一页不传或传空字符串。"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "query"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/web/introspect": {
+      "post": {
+        "operationId": "api_web_introspect",
+        "tags": [
+          "业务后端：网站令牌"
+        ],
+        "summary": "验证发给本应用的 OIDC 访问令牌",
+        "description": "需要应用权限「允许网站令牌查询和撤销」（`allow_web`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "令牌有效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntrospectedSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。 `UNAUTHORIZED`：令牌无效、已过期、不是发给本应用的，或没有 `openid`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accessToken": {
+                    "type": "string",
+                    "description": "访问令牌。",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "accessToken"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/web/revoke": {
+      "post": {
+        "operationId": "api_web_revoke",
+        "tags": [
+          "业务后端：网站令牌"
+        ],
+        "summary": "撤销本应用的访问令牌和刷新令牌",
+        "description": "网站登出时调用。访问令牌过期后仍然可以撤销；刷新令牌连同它的整个轮换链一起撤销。令牌不存在时同样答复成功。\n\n需要应用权限「允许网站令牌查询和撤销」（`allow_web`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已撤销。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "accessToken": {
+                    "type": "string",
+                    "description": "访问令牌。",
+                    "maxLength": 4096
+                  },
+                  "refreshToken": {
+                    "type": "string",
+                    "description": "刷新令牌。",
+                    "maxLength": 4096
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/o/.well-known/jwks.json": {
+      "get": {
+        "operationId": "oidc_JwksInfoView",
+        "tags": [
+          "OAuth 2.0 与 OIDC"
+        ],
+        "summary": "验证 ID 令牌签名用的公钥",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "JSON Web Key Set。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/o/.well-known/openid-configuration": {
+      "get": {
+        "operationId": "oidc_ConnectDiscoveryInfoView_at_o_well_known_openid_configuration",
+        "tags": [
+          "OAuth 2.0 与 OIDC"
+        ],
+        "summary": "OIDC Discovery 文档",
+        "description": "签发者是账号中心的根地址；客户端应当从这里读各端点的地址。",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenID Provider 元数据。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/o/authorize/": {
+      "get": {
+        "operationId": "base_AuthorizationView",
+        "tags": [
+          "OAuth 2.0 与 OIDC"
+        ],
+        "summary": "授权端点（浏览器跳转）",
+        "description": "只支持授权码流程，必须带 PKCE。没有登录的玩家先被带到登录页；第一次授权给应用时显示确认页。",
+        "security": [],
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": true,
+            "description": "只支持 `code`。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "code"
+              ]
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": true,
+            "description": "应用的 client_id。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": true,
+            "description": "登记过的回调地址，必须完全相同。",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "以空格分隔；可用的有 `openid profile`。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "原样带回，用来防跨站请求。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nonce",
+            "in": "query",
+            "required": false,
+            "description": "写进 ID 令牌，用来防重放。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": true,
+            "description": "PKCE 的 challenge。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": true,
+            "description": "PKCE 的方法。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "S256"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "带着 `code` 和 `state` 回到 `redirect_uri`；出错时带 `error`。没有登录时先跳到登录页。"
+          },
+          "400": {
+            "description": "`client_id` 或 `redirect_uri` 不对，无法安全地跳回去。"
+          }
+        }
+      }
+    },
+    "/o/revoke/": {
+      "post": {
+        "operationId": "base_RevokeTokenView",
+        "tags": [
+          "OAuth 2.0 与 OIDC"
+        ],
+        "summary": "撤销令牌（RFC 7009）",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "要撤销的访问令牌或刷新令牌。"
+                  },
+                  "token_type_hint": {
+                    "type": "string",
+                    "description": "令牌的种类。",
+                    "enum": [
+                      "access_token",
+                      "refresh_token"
+                    ]
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "description": "应用的 client_id。"
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "description": "机密应用的 client secret；也可以用 HTTP Basic 传。",
+                    "format": "password"
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已撤销，或令牌本来就无效。"
+          },
+          "400": {
+            "description": "请求无效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_client`：应用凭证无效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/o/token/": {
+      "post": {
+        "operationId": "base_TokenView",
+        "tags": [
+          "OAuth 2.0 与 OIDC"
+        ],
+        "summary": "令牌端点",
+        "description": "用授权码换令牌，或用刷新令牌换新的一组。访问令牌 3600 秒有效，授权码 60 秒，刷新令牌 7 天并且每次使用都轮换。",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grant_type": {
+                    "type": "string",
+                    "description": "授权方式。",
+                    "enum": [
+                      "authorization_code",
+                      "refresh_token"
+                    ]
+                  },
+                  "code": {
+                    "type": "string",
+                    "description": "授权码；`authorization_code` 时必填。"
+                  },
+                  "redirect_uri": {
+                    "type": "string",
+                    "description": "和授权请求相同的回调地址；`authorization_code` 时必填。"
+                  },
+                  "code_verifier": {
+                    "type": "string",
+                    "description": "PKCE 的 verifier；`authorization_code` 时必填。"
+                  },
+                  "refresh_token": {
+                    "type": "string",
+                    "description": "刷新令牌；`refresh_token` 时必填。"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "description": "应用的 client_id。"
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "description": "机密应用的 client secret；也可以用 HTTP Basic 传。",
+                    "format": "password"
+                  }
+                },
+                "required": [
+                  "grant_type"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "令牌。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求或授权无效，例如 `invalid_grant`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_client`：应用凭证无效。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/o/userinfo/": {
+      "get": {
+        "operationId": "oidc_UserInfoView",
+        "tags": [
+          "OAuth 2.0 与 OIDC"
+        ],
+        "summary": "读取当前账号的 OIDC 声明",
+        "description": "没有值的可选声明（例如没有头像时的 `picture`）不出现。",
+        "security": [
+          {
+            "AccessToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "声明。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sub": {
+                      "type": "string",
+                      "description": "账号 ID，32 位小写十六进制。",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "nickname": {
+                      "type": "string",
+                      "description": "昵称。"
+                    },
+                    "preferred_username": {
+                      "type": "string",
+                      "description": "登录名。"
+                    },
+                    "locale": {
+                      "type": "string",
+                      "description": "偏好语言。",
+                      "enum": [
+                        "zh-hans",
+                        "en",
+                        "ja",
+                        "ko"
+                      ]
+                    },
+                    "picture": {
+                      "type": "string",
+                      "description": "头像地址。",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "sub"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌无效、已过期，或账号、应用已停用。"
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "views_ready",
+        "tags": [
+          "运行状态"
+        ],
+        "summary": "是否连得上数据库",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "可以接受请求。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库不可用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "稳定的错误代码，调用方按它分支。"
+          },
+          "message": {
+            "type": "string",
+            "description": "给人看的中文说明，不要解析。"
+          }
+        },
+        "description": "除外源接口以外，所有 JSON 接口的失败答复。",
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "Envelope": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "成功时为 `OK`，否则是错误代码。"
+          },
+          "message": {
+            "type": "string",
+            "description": "给人看的中文说明；成功时为空字符串。"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true,
+            "description": "成功时的内容；失败时为 null。"
+          }
+        },
+        "description": "外源接口（`/internal/v1/external/`）的答复：成功和失败都是这个外形，从不缓存。",
+        "required": [
+          "code",
+          "message",
+          "data"
+        ]
+      },
+      "ServiceUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "账号 ID，32 位小写十六进制。",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "username": {
+            "type": "string",
+            "description": "登录名，保持注册时的大小写。"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "昵称。"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "description": "头像地址；没有头像时为空字符串。"
+          },
+          "preferredLanguage": {
+            "type": "string",
+            "description": "偏好语言。",
+            "enum": [
+              "zh-hans",
+              "en",
+              "ja",
+              "ko"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "isAdmin": {
+            "type": "boolean",
+            "description": "是否是调用方这个应用的管理员。"
+          }
+        },
+        "description": "业务服务看到的账号。",
+        "required": [
+          "id",
+          "username",
+          "nickname",
+          "avatarUrl",
+          "preferredLanguage",
+          "emailVerified",
+          "isAdmin"
+        ]
+      },
+      "AccountUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "账号 ID，32 位小写十六进制。",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "username": {
+            "type": "string",
+            "description": "登录名，保持注册时的大小写。"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "昵称。"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "description": "头像地址；没有头像时为空字符串。"
+          },
+          "preferredLanguage": {
+            "type": "string",
+            "description": "偏好语言。",
+            "enum": [
+              "zh-hans",
+              "en",
+              "ja",
+              "ko"
+            ]
+          }
+        },
+        "description": "游戏看到的自己的账号。",
+        "required": [
+          "id",
+          "username",
+          "nickname",
+          "avatarUrl",
+          "preferredLanguage"
+        ]
+      },
+      "PublicProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "账号 ID，32 位小写十六进制。",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "nickname": {
+            "type": "string",
+            "description": "昵称。"
+          },
+          "avatarUrl": {
+            "type": "string",
+            "description": "头像地址；没有头像时为空字符串。"
+          }
+        },
+        "required": [
+          "id",
+          "nickname",
+          "avatarUrl"
+        ]
+      },
+      "ServiceSession": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/ServiceUser"
+          },
+          "accessToken": {
+            "type": "string",
+            "description": "某个业务服务的游戏会话令牌，64 位小写十六进制。",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "enum": [
+              604800
+            ],
+            "description": "有效秒数。"
+          }
+        },
+        "required": [
+          "user",
+          "accessToken",
+          "expiresIn"
+        ]
+      },
+      "IntrospectedSession": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/ServiceUser"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "到期时间。",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "user",
+          "expiresAt"
+        ]
+      },
+      "GameAccount": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "游戏账号令牌，64 位小写十六进制；只发给账号中心。",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "到期时间。",
+            "format": "date-time"
+          },
+          "user": {
+            "$ref": "#/components/schemas/AccountUser"
+          }
+        },
+        "required": [
+          "token",
+          "expiresAt",
+          "user"
+        ]
+      },
+      "TokenResponse": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "访问令牌。"
+          },
+          "token_type": {
+            "type": "string",
+            "description": "令牌类型。",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "description": "访问令牌的有效秒数。"
+          },
+          "refresh_token": {
+            "type": "string",
+            "description": "刷新令牌；每次刷新都会换新的，旧的随即作废。"
+          },
+          "scope": {
+            "type": "string",
+            "description": "以空格分隔的 scope。"
+          },
+          "id_token": {
+            "type": "string",
+            "description": "ID 令牌（JWT）；请求了 `openid` 时才有。"
+          }
+        },
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "scope"
+        ]
+      },
+      "OAuthError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "RFC 6749 的错误代码。"
+          },
+          "error_description": {
+            "type": "string",
+            "description": "说明。"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "ServiceId": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Service-ID",
+        "description": "业务后端的 Application 的 client_id。"
+      },
+      "ServiceKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Service-Key",
+        "description": "同一个 Application 的 client secret；Application 必须是机密类型并且已启用。"
+      },
+      "GameAccount": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "游戏账号令牌，由游戏的登录或浏览器授权换得。"
+      },
+      "AccessToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "OIDC 访问令牌。"
+      }
+    }
+  }
+}

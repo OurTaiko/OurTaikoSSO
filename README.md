@@ -70,7 +70,7 @@ sh scripts/dev.sh
 
 ## 游戏后端接入
 
-详见 [API.md](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoSSO/docs/API.md)。Fanmade/ESE 的公开 `/api/v1/game/login` 保持不变，由它们的后端调用：
+详见 [API.md](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoSSO/docs/API.md)。机器可读的接口说明是 [docs/openapi.json](docs/openapi.json)（OpenAPI 3.0，可以直接导入 Swagger UI、Postman 等）：它由 `python manage.py export_openapi` 从路由导出，不要手工修改；改了接口就在 `accounts/openapi.py` 里改对应的说明再导出一次，测试会核对文件是不是最新的。Fanmade/ESE 的公开 `/api/v1/game/login` 保持不变，由它们的后端调用：
 
 ```text
 POST /internal/v1/game/login

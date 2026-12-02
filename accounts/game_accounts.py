@@ -79,6 +79,8 @@ def game_endpoint(method):
                     return problem(400, "REQUEST_INVALID", "请求必须是 JSON 对象")
             return no_store(view(request, body))
 
+        # What accounts.openapi describes this route by.
+        wrapped.api = {"caller": "game", "method": method}
         return wrapped
 
     return decorate
