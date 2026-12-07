@@ -1,9 +1,12 @@
 from datetime import timedelta
+from unittest import mock
 
+from django.contrib.auth import hashers
 from django.test import TestCase
 from django.utils import timezone
 from oauth2_provider.models import AccessToken, Application
 
+from accounts import security
 from accounts.models import ApplicationAccess, ClientRole, GameSession, SocialAccount, User
 
 
@@ -60,6 +63,23 @@ class UnifiedAuthenticationTests(TestCase):
         self.access.save()
         self.assertEqual(self.api(client_id="fanmade", key="a" * 64).status_code, 401)
         self.assertEqual(self.api("game/introspect", body).status_code, 200)
+
+    def test_service_key_is_hashed_once_per_stored_secret(self):
+        security.forget_service_keys()
+        self.addCleanup(security.forget_service_keys)
+        with mock.patch.object(security, "check_password", wraps=hashers.check_password) as slow:
+            for _ in range(3):
+                self.assertEqual(self.api().status_code, 200)
+            self.assertEqual(slow.call_count, 1)
+            # Once the right key is known, a wrong one is refused without the slow hash.
+            self.assertEqual(self.api(key="x" * 64).status_code, 401)
+            self.assertEqual(slow.call_count, 1)
+            # A rotated secret forgets the old key and verifies the new one again.
+            self.app.client_secret = "d" * 64
+            self.app.save()
+            self.assertEqual(self.api().status_code, 401)
+            self.assertEqual(self.api(key="d" * 64).status_code, 200)
+            self.assertEqual(slow.call_count, 3)
 
     def test_identity_tells_the_linked_platform_accounts(self):
         def told():
