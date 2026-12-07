@@ -5,7 +5,6 @@ from datetime import timedelta
 from functools import wraps
 
 from django.contrib.auth import authenticate
-from django.contrib.auth.hashers import check_password
 from django.core.exceptions import RequestDataTooBig
 from django.db import IntegrityError, transaction
 from django.db.models.functions import Lower
@@ -16,7 +15,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from oauth2_provider.models import AccessToken, Application, RefreshToken, revoke_access_token
 
 from .models import ApplicationAccess, ClientRole, ExternalAudit, ExternalLink, GameSession, User
-from .security import allow_attempt, digest, login_allowed
+from .security import allow_attempt, digest, login_allowed, service_key_valid
 
 TOKEN_TTL = 7 * 86400
 
@@ -63,7 +62,7 @@ def service_endpoint(capability, *, external=False):
                 and access.enabled
                 and client.client_type == Application.CLIENT_CONFIDENTIAL
                 and client.hash_client_secret
-                and check_password(key, client.client_secret)
+                and service_key_valid(client, key)
             )
             if not authenticated:
                 return fail(401, "SERVICE_UNAUTHORIZED", "业务服务凭证无效")

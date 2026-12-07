@@ -1,8 +1,10 @@
 import hashlib
+import hmac
 from datetime import timedelta
 from ipaddress import ip_address
 
 from django.conf import settings
+from django.contrib.auth.hashers import check_password
 from django.db import transaction
 from django.utils import timezone
 
@@ -11,6 +13,35 @@ from .models import RateBucket
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+# Application pk -> (stored secret hash, SHA-256 of the key it was verified against).
+_service_keys = {}
+
+
+def service_key_valid(client, key):
+    """Check a business backend's X-Service-Key against its Application's hashed secret.
+
+    The secret is stored with the password hasher (PBKDF2, about 0.3 s of CPU), which every
+    service call used to pay. Each process now pays it once per stored secret: the key that
+    matched is remembered as a SHA-256 digest beside the hash it matched, so a later call is
+    one digest and a constant-time compare. A stored hash admits only one key, so while it is
+    unchanged any other key is refused without hashing; rotating the secret changes the stored
+    hash and the next call verifies afresh. Service keys are long random strings, which is why
+    a fast digest of them in memory is enough.
+    """
+    stored = client.client_secret
+    known = _service_keys.get(client.pk)
+    if known and known[0] == stored:
+        return hmac.compare_digest(known[1], digest(key))
+    if not check_password(key, stored):
+        return False
+    _service_keys[client.pk] = (stored, digest(key))
+    return True
+
+
+def forget_service_keys():
+    _service_keys.clear()
 
 
 def allow_attempt(key, limit=10, seconds=600):
