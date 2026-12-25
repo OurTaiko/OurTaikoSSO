@@ -1,0 +1,7 @@
+{% extends "accounts/email/base.html" %}{% load i18n %}
+{% block heading %}{% translate "验证邮箱" %}{% endblock %}
+{% block content %}
+  <p style="margin:0;text-wrap:balance;">{% blocktranslate %}请在 {{ minutes }} 分钟内打开链接，确认邮箱并激活账号。{% endblocktranslate %}</p>
+  {% translate "前往确认邮箱" as action %}
+  {% include "accounts/email/button.html" with url=url label=action only %}
+{% endblock %}
