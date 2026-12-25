@@ -13,7 +13,7 @@ from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils import timezone, translation
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext_lazy as _
@@ -49,6 +49,7 @@ class AccountLoginView(LoginView):
     redirect_authenticated_user = False
 
 
+VERIFICATION_SECONDS = 1800
 LOGIN_PATHS = {"/login/", "/login/email/", "/login/email/code/"}
 
 
@@ -87,14 +88,10 @@ def send_verification(user):
     token = signing.dumps(
         {"id": user.pk, "proof": default_token_generator.make_token(user)}, salt="verify-email"
     )
-    url = settings.SSO_BASE_URL + "/verify/" + token + "/"
-    with translation.override(user.preferred_language):
-        mail.send(
-            "verify",
-            str(_("验证你的 OurTaiko 邮箱")),
-            _("请打开下方链接并确认邮箱（30 分钟内有效）：\n\n%(url)s\n") % {"url": url},
-            user.email,
-        )
+    url = settings.SSO_BASE_URL + reverse("verify", kwargs={"token": token})
+    mail.send(
+        "verify", user.email, user.preferred_language, {"url": url, "minutes": VERIFICATION_SECONDS // 60}
+    )
 
 
 @sensitive_post_parameters("password1", "password2")
@@ -127,7 +124,7 @@ def register(request):
 def verify_email(request, token):
     user = None
     try:
-        payload = signing.loads(token, salt="verify-email", max_age=1800)
+        payload = signing.loads(token, salt="verify-email", max_age=VERIFICATION_SECONDS)
         user = User.objects.get(pk=payload["id"], is_active=False, email_verified=False)
         if not default_token_generator.check_token(user, payload["proof"]):
             user = None
@@ -299,8 +296,7 @@ def password_reset(request):
                 from_email=mail.sender("reset")["from_email"],
                 domain_override=urlsplit(settings.SSO_BASE_URL).netloc,
                 use_https=settings.SSO_BASE_URL.startswith("https://"),
-                email_template_name="accounts/reset_email.txt",
-                subject_template_name="accounts/reset_subject.txt",
+                **mail.template_names("reset"),
             )
             return notice(
                 request,

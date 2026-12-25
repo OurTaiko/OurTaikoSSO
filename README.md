@@ -51,9 +51,20 @@ sh scripts/dev.sh
 
 ## 开发邮件
 
-默认不发送真实邮件，注册验证和密码重置邮件写入 **`.data/emails/`**。打开最新文件，复制其中的链接到浏览器即可完成流程。重置密码只发送到已验证邮箱；导入的历史未验证邮箱不会获得密码重置权限。
+默认使用文件后端，注册验证（含重发）、登录验证码和密码重置邮件写入 **`.data/emails/`**。每封邮件按收件人的语言生成纯文本和 HTML 两个版本（`multipart/alternative`）。登录验证码只在发起登录的页面输入。验证邮箱需要在打开链接后确认，重置密码需要在打开链接后设置新密码。重置密码只发送到已验证邮箱；导入的历史未验证邮箱不会获得密码重置权限。
 
-真正发送邮件时在 `.env` 配置 `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` 及 SMTP 参数。不要直接复制或提交原服务的 SMTP 密码。 注册验证、邮箱验证码登录、找回密码三类邮件可以各用一个发信地址（`EMAIL_VERIFY_FROM`、`EMAIL_LOGIN_CODE_FROM`、`EMAIL_RESET_FROM` 及对应的 `_PASSWORD`），没配的类型沿用共用账号，见 `.env.example`。
+完成本地初始化并安装 GNU gettext 后，可直接预览三类邮件。预览使用虚构的链接和验证码，不查询账号，也不连接 SMTP。
+
+```sh
+.venv/bin/python manage.py compilemessages -i .venv
+.venv/bin/python manage.py preview_emails
+```
+
+在 `.data/email-previews/<语言>/` 下对照查看 `verify`、`login_code` 和 `reset` 的 `.txt` 与 `.html` 文件。支持 `zh-hans`、`en`、`ja` 和 `ko`。修改翻译后重新编译再预览。
+
+邮件主题与两种正文放在 [templates/accounts/email/](templates/accounts/email/)，共用 `base.html` 和 `button.html`。调用方生成一次链接或验证码，连同有效分钟数交给 [accounts/mail.py](accounts/mail.py)。纯文本保留完整地址，HTML 按钮使用同一地址。邮件不加载外部图片或脚本。
+
+真正发送邮件时在 `.env` 配置 `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` 及 SMTP 参数。不要直接复制或提交原服务的 SMTP 密码。注册验证、邮箱验证码登录、找回密码三类邮件可以各用一个发信地址（`EMAIL_VERIFY_FROM`、`EMAIL_LOGIN_CODE_FROM`、`EMAIL_RESET_FROM` 及对应的 `_PASSWORD`），没配的类型沿用共用账号，见 `.env.example`。
 
 ## 导入已有测试账号
 

@@ -30,19 +30,28 @@ msgstr "画像のサイズが大きすぎます。"
 msgid "无法读取这张图片，请确认文件格式与扩展名一致。"
 msgstr "この画像を読み込めません。ファイル形式と拡張子が一致しているか確認してください。"
 
-#: accounts/email_login.py:62
+#: templates/accounts/email/login_code_subject.txt:1
 msgid "你的 OurTaiko 登录验证码"
 msgstr "OurTaiko ログイン認証コード"
 
-
-#: accounts/email_login.py:64
+#: templates/accounts/email/login_code.txt:1
 #, python-format
-msgid ""
-"你的 OurTaiko 登录验证码是：%(code)s\n"
-"\n"
-"验证码 10 分钟内有效。如果不是你在登录，请忽略这封邮件，不要把验证码告诉任何人。\n"
-msgstr "OurTaiko のログイン認証コード：%(code)s\n\n有効期限は 10 分です。心当たりがない場合はこのメールを無視し、コードを誰にも教えないでください。\n"
+msgid "你的 OurTaiko 登录验证码是：%(code)s"
+msgstr "OurTaiko のログイン認証コード：%(code)s"
 
+#: templates/accounts/email/login_code.txt:3
+#, python-format
+msgid "验证码 %(minutes)s 分钟内有效。如果不是你在登录，请忽略这封邮件，不要把验证码告诉任何人。"
+msgstr "有効期限は %(minutes)s 分です。心当たりがない場合はこのメールを無視し、コードを誰にも教えないでください。"
+
+#: templates/accounts/email/login_code.html:2
+msgid "登录验证码"
+msgstr "ログイン認証コード"
+
+#: templates/accounts/email/login_code.html:4
+#, python-format
+msgid "请在 %(minutes)s 分钟内输入以下验证码。"
+msgstr "ログイン画面で以下のコードを入力してください。有効期限は %(minutes)s 分です。"
 
 #: accounts/email_login.py:84 accounts/views.py:125
 msgid "发送次数过多，请稍后再试。"
@@ -200,20 +209,23 @@ msgstr "Sakura Viewer の連携を確認しました。"
 msgid "不支持此语言。"
 msgstr "この言語には対応していません。"
 
-#: accounts/views.py:64
+#: templates/accounts/email/verify_subject.txt:1
 msgid "验证你的 OurTaiko 邮箱"
 msgstr "OurTaiko のメールアドレスを確認"
 
-#: accounts/views.py:65
+#: templates/accounts/email/verify.txt:1
 #, python-format
-msgid ""
-"请打开下方链接并确认邮箱（30 分钟内有效）：\n"
-"\n"
-"%(url)s\n"
-msgstr ""
-"以下のリンクでメールアドレスを確認してください（30 分間有効）：\n"
-"\n"
-"%(url)s\n"
+msgid "请打开下方链接并确认邮箱（%(minutes)s 分钟内有效）："
+msgstr "以下のリンクでメールアドレスを確認してください（%(minutes)s 分間有効）："
+
+#: templates/accounts/email/verify.html:4
+#, python-format
+msgid "请在 %(minutes)s 分钟内打开链接，确认邮箱并激活账号。"
+msgstr "%(minutes)s 分以内に確認ページを開き、メールアドレスを確認すると、OurTaiko アカウントが有効になります。"
+
+#: templates/accounts/email/verify.html:5
+msgid "前往确认邮箱"
+msgstr "確認ページを開く"
 
 #: accounts/views.py:88
 msgid "验证邮件暂时无法发送，请稍后再试。"
@@ -808,19 +820,25 @@ msgstr "再設定リンクは使用済みか期限切れです。新しいリン
 msgid "重新找回密码"
 msgstr "パスワードを再設定する"
 
-#: templates/accounts/reset_email.txt:1
+#: templates/accounts/email/reset.txt:1
 msgid "你正在重置 OurTaiko 账号密码。"
 msgstr "OurTaiko アカウントのパスワードを再設定します。"
 
-#: templates/accounts/reset_email.txt:3
-msgid "请在 30 分钟内打开下面的链接："
-msgstr "30 分以内に以下のリンクを開いてください："
+#: templates/accounts/email/reset.txt:3
+#, python-format
+msgid "请在 %(minutes)s 分钟内打开下面的链接："
+msgstr "%(minutes)s 分以内に以下のリンクを開いてください："
 
-#: templates/accounts/reset_email.txt:6
+#: templates/accounts/email/reset.html:4
+#, python-format
+msgid "请在 %(minutes)s 分钟内设置新密码。其他设备和游戏需重新登录。"
+msgstr "%(minutes)s 分以内に新しいパスワードを設定してください。変更後は、他の端末やゲームで再ログインが必要です。"
+
+#: templates/accounts/email/reset.txt:6
 msgid "如果不是你发起的操作，可以忽略这封邮件。"
 msgstr "心当たりがない場合は、このメールを無視してください。"
 
-#: templates/accounts/reset_subject.txt:1
+#: templates/accounts/email/reset_subject.txt:1
 msgid "重置你的 OurTaiko 密码"
 msgstr "OurTaiko のパスワードを再設定"
 

@@ -1,9 +1,9 @@
 import logging
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm, PasswordResetForm, UserCreationForm
-from django.template import loader
-from django.utils import translation
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from . import avatars, mail
@@ -138,12 +138,18 @@ class VerifiedPasswordResetForm(PasswordResetForm):
         return (user for user in users if user.email.casefold() == email.casefold())
 
     def send_mail(self, subject_template_name, email_template_name, context, from_email, to_email, **kwargs):
-        # Background/email rendering follows the recipient, not the requesting browser.
-        with translation.override(context["user"].preferred_language):
-            subject = "".join(loader.render_to_string(subject_template_name, context).splitlines())
-            body = loader.render_to_string(email_template_name, context)
+        path = reverse("password_reset_confirm", kwargs={"uidb64": context["uid"], "token": context["token"]})
+        url = f"{context['protocol']}://{context['domain']}{path}"
         try:
-            mail.send("reset", subject, body, to_email)
+            mail.send(
+                "reset",
+                to_email,
+                context["user"].preferred_language,
+                {"url": url, "minutes": settings.PASSWORD_RESET_TIMEOUT // 60},
+                subject_template_name=subject_template_name,
+                email_template_name=email_template_name,
+                **kwargs,
+            )
         except Exception:
             # Like Django's PasswordResetForm: a mail failure must not reveal whether the address exists.
             logger.exception("Failed to send password reset email to %s", context["user"].pk)
