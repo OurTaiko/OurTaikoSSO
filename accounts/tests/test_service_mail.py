@@ -90,7 +90,7 @@ class ServiceMailTests(TestCase):
 
     def test_a_mail_that_failed_may_be_asked_for_again(self):
         for failure in (OSError("no route"), smtplib.SMTPServerDisconnected("gone")):
-            with mock.patch("accounts.mail.send", side_effect=failure):
+            with mock.patch("accounts.mail.deliver", side_effect=failure):
                 self.assertProblem(self.ask(), 503, "MAIL_UNAVAILABLE")
             self.assertFalse(ServiceMail.objects.exists())
         self.assertEqual(self.ask().status_code, 200)

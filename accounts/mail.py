@@ -40,10 +40,17 @@ def render(language, context, *, subject_template_name, email_template_name, htm
     return subject, text, html
 
 
-def send(kind, to, language, context, **templates):
-    subject, text, html = render(language, context, **(templates or template_names(kind)))
+def deliver(kind, to, subject, text, html=None):
+    """Send a mail whose words are already written, with an HTML version if there is one."""
     message = EmailMultiAlternatives(
         subject, text, sender(kind)["from_email"], [to], connection=connection(kind)
     )
-    message.attach_alternative(html, "text/html")
+    if html is not None:
+        message.attach_alternative(html, "text/html")
     message.send()
+
+
+def send(kind, to, language, context, **templates):
+    """Send one of the account center's own mails, written by its templates."""
+    subject, text, html = render(language, context, **(templates or template_names(kind)))
+    deliver(kind, to, subject, text, html)
