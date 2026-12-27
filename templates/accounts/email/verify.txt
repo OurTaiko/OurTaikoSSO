@@ -1,0 +1,3 @@
+{% load i18n %}{% blocktranslate %}请打开下方链接并确认邮箱（{{ minutes }} 分钟内有效）：{% endblocktranslate %}
+
+{% autoescape off %}{{ url }}{% endautoescape %}

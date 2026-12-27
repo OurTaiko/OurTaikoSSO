@@ -1,0 +1,7 @@
+{% extends "accounts/email/base.html" %}{% load i18n %}
+{% block heading %}{{ subject }}{% endblock %}
+{% block content %}
+  <p style="margin:0;text-wrap:balance;">{% blocktranslate %}请在 {{ minutes }} 分钟内设置新密码。其他设备和游戏需重新登录。{% endblocktranslate %}</p>
+  {% translate "设置新密码" as action %}
+  {% include "accounts/email/button.html" with url=url label=action only %}
+{% endblock %}

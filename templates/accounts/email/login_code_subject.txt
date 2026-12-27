@@ -1,0 +1,1 @@
+{% load i18n %}{% translate "你的 OurTaiko 登录验证码" %}

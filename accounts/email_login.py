@@ -16,7 +16,6 @@ from django.contrib import messages
 from django.contrib.auth import login as django_login
 from django.http import Http404
 from django.shortcuts import redirect, render
-from django.utils import translation
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext_lazy as _
@@ -55,21 +54,6 @@ def _usable_account(email):
     return next((user for user in users if user.email.casefold() == email.casefold()), None)
 
 
-def _send_code(user, code):
-    # Background/email rendering follows the recipient, not the requesting browser.
-    with translation.override(user.preferred_language):
-        mail.send(
-            "login_code",
-            str(_("你的 OurTaiko 登录验证码")),
-            _(
-                "你的 OurTaiko 登录验证码是：%(code)s\n\n"
-                "验证码 10 分钟内有效。如果不是你在登录，请忽略这封邮件，不要把验证码告诉任何人。\n"
-            )
-            % {"code": code},
-            user.email,
-        )
-
-
 @never_cache
 def start(request):
     _require_enabled()
@@ -87,7 +71,12 @@ def start(request):
             code = f"{secrets.randbelow(10**6):06d}"
             try:
                 if user:
-                    _send_code(user, code)
+                    mail.send(
+                        "login_code",
+                        user.email,
+                        user.preferred_language,
+                        {"code": code, "minutes": CODE_SECONDS // 60},
+                    )
             except (OSError, smtplib.SMTPException):
                 # Mail provider details and user addresses must not appear in a public response.
                 form.add_error(None, _("验证码邮件暂时无法发送，请稍后再试。"))
