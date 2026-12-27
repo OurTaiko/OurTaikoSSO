@@ -106,6 +106,7 @@ class ApplicationAccess(models.Model):
     allow_web = models.BooleanField(default=False, verbose_name="允许网站令牌查询和撤销")
     allow_account_tokens = models.BooleanField(default=False, verbose_name="允许游戏账号换取本应用的游戏会话")
     allow_external_link = models.BooleanField(default=False, verbose_name="允许外源账号查询和绑定")
+    allow_mail = models.BooleanField(default=False, verbose_name="允许给用户发通知邮件")
 
     class Meta:
         verbose_name = "应用接口权限"
@@ -255,6 +256,28 @@ class ExternalAudit(models.Model):
     class Meta:
         verbose_name = "外源接口审计"
         verbose_name_plural = "外源接口审计"
+
+
+class ServiceMail(models.Model):
+    """A notice sent to an account's email for a business backend (accounts/service_mail.py),
+    kept SERVICE_MAIL_DAYS days: the backend's own ID of it makes a repeated request send nothing.
+
+    Neither the address nor the text is stored.
+    """
+
+    application = models.ForeignKey(
+        "oauth2_provider.Application", on_delete=models.CASCADE, verbose_name="Application"
+    )
+    message_id = models.CharField(max_length=64, verbose_name="调用方的邮件 ID")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name="收件账号")
+    sent_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="发送时间")
+
+    class Meta:
+        verbose_name = "业务通知邮件"
+        verbose_name_plural = "业务通知邮件"
+        constraints = [
+            models.UniqueConstraint(fields=["application", "message_id"], name="sso_unique_service_mail"),
+        ]
 
 
 class RateBucket(models.Model):

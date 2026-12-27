@@ -12,6 +12,7 @@ SENDERS = {
     "verify": {"from_email": "OurTaiko 注册 <verify@example.test>", "username": "verify@example.test", "password": "verify-pw"},
     "login_code": {"from_email": "OurTaiko 登录 <code@example.test>", "username": "code@example.test", "password": "code-pw"},
     "reset": {"from_email": "OurTaiko 安全 <reset@example.test>", "username": "reset@example.test", "password": "reset-pw"},
+    "notice": {"from_email": "OurTaiko <notice@example.test>", "username": "notice@example.test", "password": "notice-pw"},
 }
 
 

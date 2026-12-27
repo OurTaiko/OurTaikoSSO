@@ -44,6 +44,7 @@ sh scripts/dev.sh
 - 网站 OIDC 授权登录、RS256 ID token、发现文档、JWKS、UserInfo、授权撤销。
 - 本地演示应用：账号概览底部“开始体验”，完成授权码 + PKCE、签名/issuer/audience/nonce 校验及 UserInfo 查询。
 - 游戏认证内部 API：按服务签发 64 位十六进制 token、验证、撤销、批量公开昵称查询。
+- 业务后端的通知邮件（`POST /internal/v1/users/mail`）：应用打开「允许给用户发通知邮件」后，可以请账号中心给某个账号的已验证邮箱发一封通知，自己看不到地址；同一个邮件 ID 只发一次。
 - 服务之间的 token 隔离、应用级管理权限、浏览器 CSRF、账号/IP 登录限流。
 - 保留原用户 ID 和 bcrypt 密码哈希的本地 Fanmade 导入工具。
 
@@ -64,7 +65,7 @@ sh scripts/dev.sh
 
 邮件主题与两种正文放在 [templates/accounts/email/](templates/accounts/email/)，共用 `base.html` 和 `button.html`。调用方生成一次链接或验证码，连同有效分钟数交给 [accounts/mail.py](accounts/mail.py)。纯文本保留完整地址，HTML 按钮使用同一地址。邮件不加载外部图片或脚本。
 
-真正发送邮件时在 `.env` 配置 `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` 及 SMTP 参数。不要直接复制或提交原服务的 SMTP 密码。注册验证、邮箱验证码登录、找回密码三类邮件可以各用一个发信地址（`EMAIL_VERIFY_FROM`、`EMAIL_LOGIN_CODE_FROM`、`EMAIL_RESET_FROM` 及对应的 `_PASSWORD`），没配的类型沿用共用账号，见 `.env.example`。
+真正发送邮件时在 `.env` 配置 `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` 及 SMTP 参数。不要直接复制或提交原服务的 SMTP 密码。 注册验证、邮箱验证码登录、找回密码、业务通知四类邮件可以各用一个发信地址（`EMAIL_VERIFY_FROM`、`EMAIL_LOGIN_CODE_FROM`、`EMAIL_RESET_FROM`、`EMAIL_NOTICE_FROM` 及对应的 `_PASSWORD`），没配的类型沿用共用账号，见 `.env.example`。
 
 ## 导入已有测试账号
 
