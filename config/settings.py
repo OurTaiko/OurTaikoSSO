@@ -116,6 +116,8 @@ EMAIL_CODE_LOGIN_ENABLED = os.getenv("EMAIL_CODE_LOGIN_ENABLED", "true").lower()
 BILIBILI_LINK_ENABLED = os.getenv("BILIBILI_LINK_ENABLED", "false").lower() == "true"
 # cleanup_auth deletes external interface audit rows (/internal/v1/external/*) after this many days.
 EXTERNAL_AUDIT_DAYS = 90
+# How long it is remembered that a service's mail was sent, so that asking again sends none.
+SERVICE_MAIL_DAYS = 90
 # cleanup_auth deletes an account whose email was never confirmed and that never signed in
 # this many days after registering, freeing its name and email.
 UNVERIFIED_ACCOUNT_DAYS = 1
@@ -197,7 +199,8 @@ EMAIL_TIMEOUT = 10
 
 
 def email_senders(getenv, default_from, host_user, host_password):
-    """One sender per kind of mail: verification links, sign-in codes and password resets.
+    """One sender per kind of mail: verification links, sign-in codes, password resets and the
+    notices a business backend asks to send (accounts/service_mail.py).
 
     EMAIL_<KIND>_FROM names the address a kind leaves from; providers such as Alibaba Cloud
     DirectMail bind SMTP credentials to the sender address, so the connection logs in as that
@@ -205,7 +208,7 @@ def email_senders(getenv, default_from, host_user, host_password):
     DEFAULT_FROM_EMAIL, EMAIL_HOST_USER and EMAIL_HOST_PASSWORD.
     """
     senders = {}
-    for kind in ("verify", "login_code", "reset"):
+    for kind in ("verify", "login_code", "reset", "notice"):
         prefix = "EMAIL_" + kind.upper() + "_"
         from_email = getenv(prefix + "FROM", "").strip()
         address = parseaddr(from_email)[1]

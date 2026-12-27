@@ -34,6 +34,7 @@ ACCESS_FIELDS = (
     "allow_profiles",
     "allow_web",
     "allow_external_link",
+    "allow_mail",
 )
 
 
@@ -51,6 +52,11 @@ class UnifiedApplicationForm(forms.ModelForm):
         label="允许外源账号查询和绑定",
         required=False,
         help_text="供另一个平台把它的账号与 OurTaiko 账号绑定：可以读取刚授权或已与本应用绑定的账号的昵称和邮箱，并建立绑定。只能开在 confidential 的网站登录应用上。",
+    )
+    allow_mail = forms.BooleanField(
+        label="允许给用户发通知邮件",
+        required=False,
+        help_text="可以让账号中心给任意账号的已验证邮箱发一封内容由应用决定的邮件；应用看不到邮箱地址。只开给自己的服务。",
     )
 
     class Meta:
@@ -81,7 +87,7 @@ class UnifiedApplicationForm(forms.ModelForm):
     def clean(self):
         data = super().clean()
         if data.get("client_type") != Application.CLIENT_CONFIDENTIAL and any(
-            data.get(field) for field in ("allow_game", "allow_account_tokens", "allow_profiles", "allow_web")
+            data.get(field) for field in ("allow_game", "allow_account_tokens", "allow_profiles", "allow_web", "allow_mail")
         ):
             raise forms.ValidationError("内部接口只允许能够保管密钥的 confidential 后端应用。")
         if data.get("allow_account_tokens") and not data.get("allow_game"):
@@ -104,7 +110,7 @@ class UnifiedApplicationAdmin(admin.ModelAdmin):
         ("登录方式", {"fields": ("client_type", "authorization_grant_type", "redirect_uris", "algorithm")}),
         (
             "后端接口权限",
-            {"fields": ("allow_game", "allow_account_tokens", "allow_profiles", "allow_web", "allow_external_link")},
+            {"fields": [field for field in ACCESS_FIELDS if field != "enabled"]},
         ),
     )
 

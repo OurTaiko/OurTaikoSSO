@@ -97,6 +97,13 @@ SCHEMAS = {
         description="游戏看到的自己的账号。",
     ),
     "PublicProfile": obj({"id": USER_ID, "nickname": text("昵称。"), "avatarUrl": AVATAR}),
+    "MailText": obj(
+        {
+            "subject": text("主题，单行。", minLength=1, maxLength=200),
+            "body": text("正文，纯文本。", minLength=1, maxLength=4000),
+        },
+        additionalProperties=False,
+    ),
     "ServiceSession": obj(
         {
             "user": ref("ServiceUser"),
@@ -148,6 +155,7 @@ TAGS = [
     ("业务后端：游戏会话", "业务后端替游戏登录、验证和撤销游戏会话。"),
     ("业务后端：网站令牌", "业务后端验证和撤销它自己的 OIDC 令牌。"),
     ("业务后端：用户资料", "批量查询公开的昵称和头像。"),
+    ("业务后端：通知邮件", "请账号中心给某个账号的邮箱发一封通知；调用方看不到地址。"),
     ("业务后端：外源账号", "把 OurTaiko 账号和调用方平台自己的账号绑定。答复使用 Envelope。"),
     ("游戏", "游戏本身调用：登录、浏览器授权、换取各业务服务的游戏会话。"),
     ("OAuth 2.0 与 OIDC", "网站登录：授权码 + PKCE。由 Django OAuth Toolkit 提供。"),
@@ -265,6 +273,33 @@ OPERATIONS = {
                     }
                 ),
             )
+        },
+    },
+    "internal/v1/users/mail": {
+        "tag": "业务后端：通知邮件",
+        "summary": "给一个账号的已验证邮箱发一封纯文本通知",
+        "description": "按账号的偏好语言选用 `texts` 里的文字，没有这种语言时用英文；偏好语言不是英文时，"
+        "英文版附在后面。同一个应用用同一个 `id` 再次请求不会再发，照样答复成功，"
+        "所以没有收到答复时可以放心重试。每个账号每小时至多 20 封。",
+        "request": obj(
+            {
+                "id": text("调用方给这封邮件的 ID，90 天内不能换内容重用。", pattern="^[A-Za-z0-9_-]{1,64}$"),
+                "userId": USER_ID,
+                "texts": obj(
+                    {code: ref("MailText") for code, _name in settings.LANGUAGES},
+                    optional=[code for code, _name in settings.LANGUAGES if code != "en"],
+                    description="各语言的文字，至少要有英文。",
+                    additionalProperties=False,
+                ),
+            },
+            additionalProperties=False,
+        ),
+        "answers": {200: ("邮件服务商已接受，或者这个 `id` 以前已经发过。", OK)},
+        "refusals": {
+            404: "`USER_NOT_FOUND`：账号不存在或已停用。",
+            409: "`EMAIL_UNVERIFIED`：账号没有已验证的邮箱。",
+            429: RATE_LIMITED,
+            503: "`MAIL_UNAVAILABLE`：这次没有发出去，稍后用同一个 `id` 重试。",
         },
     },
     "internal/v1/web/introspect": {

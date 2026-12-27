@@ -4,7 +4,16 @@ from django.contrib.auth.views import LogoutView
 from django.urls import include, path
 from oauth2_provider import views as oauth_views
 
-from accounts import api, bilibili, email_login, game_accounts, game_authorization, sakura_oidc_views, views
+from accounts import (
+    api,
+    bilibili,
+    email_login,
+    game_accounts,
+    game_authorization,
+    sakura_oidc_views,
+    service_mail,
+    views,
+)
 
 oauth_patterns = [
     path("authorize/", oauth_views.AuthorizationView.as_view(), name="authorize"),
@@ -62,6 +71,7 @@ urlpatterns = [
     path("internal/v1/users/lookup", api.profiles),
     path("internal/v1/users/lookup-by-username", api.profiles_by_username),
     path("internal/v1/users/search", api.search_profiles),
+    path("internal/v1/users/mail", service_mail.send),
     path("internal/v1/web/introspect", api.web_introspect),
     path("internal/v1/web/revoke", api.web_revoke),
     path("internal/v1/external/lookup", api.external_lookup),
