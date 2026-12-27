@@ -13,6 +13,7 @@ from accounts.models import (
     GameAuthorization,
     GameSession,
     RateBucket,
+    ServiceMail,
     User,
 )
 
@@ -33,6 +34,7 @@ class Command(BaseCommand):
         RateBucket.objects.filter(expires_at__lte=now).delete()
         BrowserSession.objects.exclude(session_key__in=Session.objects.values("session_key")).delete()
         ExternalAudit.objects.filter(created_at__lte=now - timedelta(days=settings.EXTERNAL_AUDIT_DAYS)).delete()
+        ServiceMail.objects.filter(sent_at__lte=now - timedelta(days=settings.SERVICE_MAIL_DAYS)).delete()
         # Accounts whose email was never confirmed and that never signed in, past the grace
         # period. Staff accounts are left alone.
         _, deleted = User.objects.filter(

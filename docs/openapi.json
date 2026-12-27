@@ -25,6 +25,10 @@
       "description": "批量查询公开的昵称和头像。"
     },
     {
+      "name": "业务后端：通知邮件",
+      "description": "请账号中心给某个账号的邮箱发一封通知；调用方看不到地址。"
+    },
+    {
       "name": "业务后端：外源账号",
       "description": "把 OurTaiko 账号和调用方平台自己的账号绑定。答复使用 Envelope。"
     },
@@ -1866,6 +1870,193 @@
         }
       }
     },
+    "/internal/v1/users/mail": {
+      "post": {
+        "operationId": "service_mail_send",
+        "tags": [
+          "业务后端：通知邮件"
+        ],
+        "summary": "给一个账号的已验证邮箱发一封纯文本通知",
+        "description": "按账号的偏好语言选用 `texts` 里的文字，没有这种语言时用英文；偏好语言不是英文时，英文版附在后面。同一个应用用同一个 `id` 再次请求不会再发，照样答复成功，所以没有收到答复时可以放心重试。每个账号每小时至多 20 封。\n\n需要应用权限「允许给用户发通知邮件」（`allow_mail`）。",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "邮件服务商已接受，或者这个 `id` 以前已经发过。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`USER_NOT_FOUND`：账号不存在或已停用。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`EMAIL_UNVERIFIED`：账号没有已验证的邮箱。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`：尝试过多，按 `Retry-After` 等待。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "等待的秒数。"
+              }
+            }
+          },
+          "503": {
+            "description": "`MAIL_UNAVAILABLE`：这次没有发出去，稍后用同一个 `id` 重试。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "调用方给这封邮件的 ID，90 天内不能换内容重用。",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "description": "账号 ID，32 位小写十六进制。",
+                    "pattern": "^[0-9a-f]{32}$"
+                  },
+                  "texts": {
+                    "type": "object",
+                    "properties": {
+                      "zh-hans": {
+                        "$ref": "#/components/schemas/MailText"
+                      },
+                      "en": {
+                        "$ref": "#/components/schemas/MailText"
+                      },
+                      "ja": {
+                        "$ref": "#/components/schemas/MailText"
+                      },
+                      "ko": {
+                        "$ref": "#/components/schemas/MailText"
+                      }
+                    },
+                    "description": "各语言的文字，至少要有英文。",
+                    "additionalProperties": false,
+                    "required": [
+                      "en"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "userId",
+                  "texts"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/v1/users/search": {
       "post": {
         "operationId": "api_search_profiles",
@@ -2815,6 +3006,28 @@
           "id",
           "nickname",
           "avatarUrl"
+        ]
+      },
+      "MailText": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "主题，单行。",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "body": {
+            "type": "string",
+            "description": "正文，纯文本。",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "subject",
+          "body"
         ]
       },
       "ServiceSession": {
