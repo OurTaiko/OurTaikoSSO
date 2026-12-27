@@ -88,7 +88,7 @@ def send(request, client, body):
         # request made twice at once waits here for the first, and then finds it done.
         with transaction.atomic():
             ServiceMail.objects.create(application=client, message_id=message_id, user=user)
-            mail.send("notice", subject, text, user.email)
+            mail.deliver("notice", user.email, subject, text)
     except IntegrityError:
         return sent
     except (OSError, smtplib.SMTPException):
