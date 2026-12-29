@@ -76,7 +76,7 @@
           "游戏"
         ],
         "summary": "发起浏览器授权登录",
-        "description": "游戏让玩家在浏览器打开 `/game/authorize/?code=<userCode>` 确认，同时每 `interval` 秒用 `deviceCode` 轮询 `/api/v1/game/account/device/token`。",
+        "description": "游戏让玩家在浏览器打开 `/game/authorize/?code=<userCode>` 确认，同时每 `interval` 秒用 `deviceCode` 轮询 `/api/v1/game/account/device/token`。网址可以再带 `&lang=`（`zh-Hans`、`en`、`ja`、`ko`）：没登录的玩家看到的登录、注册页用这种语言，新注册的账号也以它为偏好语言；已登录的仍按账号的偏好语言。",
         "security": [],
         "responses": {
           "200": {

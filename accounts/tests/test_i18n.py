@@ -158,6 +158,31 @@ class LanguageTests(TestCase):
             self.client.get("/login/")
             self.assertEqual(translation.get_language(), "en")
 
+    def test_a_visitor_the_game_sends_signs_in_and_up_in_the_games_language(self):
+        page = "/game/authorize/?code=ABCDEFGH&lang="
+        for language in ["en", "ja", "zh-Hans"]:
+            response = self.client.get(page + language, follow=True)
+            self.assertEqual(response.redirect_chain[0][0].split("?")[0], "/login/")
+            self.assertEqual(response["Content-Language"], language.lower())
+        self.client.get(page + "ja")
+        self.assertEqual(self.client.get("/register/")["Content-Language"], "ja")
+        # Anything else leaves the language alone, and the page's own switch wins after it.
+        for other in ["fr", ""]:
+            self.assertEqual(self.client.get(page + other, follow=True)["Content-Language"], "ja")
+        response = self.client.post(
+            "/language/", {"language": "en", "next": "/login/?next=/game/authorize/"}, follow=True
+        )
+        self.assertEqual(response["Content-Language"], "en")
+
+    def test_the_games_language_leaves_a_signed_in_account_alone(self):
+        self.client.force_login(self.user)
+        response = self.client.get("/game/authorize/?code=ABCDEFGH&lang=ja")
+        self.assertEqual(response["Content-Language"], "zh-hans")
+        self.client.logout()
+        self.assertEqual(self.client.get("/login/")["Content-Language"], "zh-hans")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.preferred_language, "zh-hans")
+
     def test_password_reset_mail_uses_recipient_preference(self):
         self.user.email = "reset@example.test"
         self.user.email_verified = True

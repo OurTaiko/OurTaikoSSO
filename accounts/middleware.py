@@ -110,7 +110,8 @@ class AccountLocaleMiddleware:
     """Account preference is authoritative; anonymous visitors default to Chinese.
 
     Do not infer preference from Accept-Language or overwrite an account on login.
-    Language switching uses a CSRF-protected POST and only changes this field.
+    Language switching uses a CSRF-protected POST and only changes this field; the one other
+    source is the game's own language, for a visitor it sends to sign in (game_authorization).
     """
 
     def __init__(self, get_response):

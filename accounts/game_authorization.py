@@ -1,7 +1,9 @@
 import re
 import secrets
 from datetime import timedelta
+from functools import wraps
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import HttpResponseRedirect, JsonResponse
@@ -54,7 +56,23 @@ def start(request, body):
     return JsonResponse({"deviceCode": secret, "userCode": code, "expiresIn": 300, "interval": 5})
 
 
+def in_the_games_language(view):
+    """The game opens the page with its own language (?lang=en, ja or zh-Hans). A visitor who is
+    not signed in continues in it, through the sign-in and sign-up pages this one sends them to,
+    so a new account starts with it too. A signed-in player's page is in their account's."""
+
+    @wraps(view)
+    def wrapped(request):
+        language = request.GET.get("lang", "").lower()
+        if not request.user.is_authenticated and language in dict(settings.LANGUAGES):
+            request.session["preferred_language"] = language
+        return view(request)
+
+    return wrapped
+
+
 @never_cache
+@in_the_games_language
 @login_required
 @require_http_methods(["GET", "POST"])
 def approve(request):
