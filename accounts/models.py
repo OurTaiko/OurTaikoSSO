@@ -95,16 +95,15 @@ class User(AbstractUser):
 
 
 class ApplicationAccess(models.Model):
-    """Capabilities of the canonical OAuth Application."""
+    """Whether an Application is on, and what it may do beyond the rest.
+
+    Every confidential application that is on may sign people in on its website and in the game and
+    look accounts up. Only what reaches e-mail addresses or writes to people has a permission."""
 
     application = models.OneToOneField(
         "oauth2_provider.Application", on_delete=models.CASCADE, related_name="service_access"
     )
     enabled = models.BooleanField(default=True, verbose_name="启用应用")
-    allow_game = models.BooleanField(default=False, verbose_name="允许游戏登录和会话接口")
-    allow_profiles = models.BooleanField(default=False, verbose_name="允许用户资料查询")
-    allow_web = models.BooleanField(default=False, verbose_name="允许网站令牌查询和撤销")
-    allow_account_tokens = models.BooleanField(default=False, verbose_name="允许游戏账号换取本应用的游戏会话")
     allow_external_link = models.BooleanField(default=False, verbose_name="允许外源账号查询和绑定")
     allow_mail = models.BooleanField(default=False, verbose_name="允许给用户发通知邮件")
 
@@ -134,8 +133,8 @@ class GameSession(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(db_index=True)
     # The game account it was traded for, and ends with: signing that device out (from the
-    # game or the 登录设备 page) or its expiry removes the sessions too. None for a session a
-    # service's own game/login gave.
+    # game or the 登录设备 page) or its expiry removes the sessions too. None only for a
+    # session from before every one was traded for an account.
     account = models.ForeignKey(
         "GameAccount", null=True, blank=True, on_delete=models.CASCADE, related_name="sessions"
     )

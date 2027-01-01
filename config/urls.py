@@ -63,7 +63,6 @@ urlpatterns = [
     path("api/v1/game/account/session", game_accounts.session),
     path("api/v1/game/account/logout", game_accounts.logout),
     path("api/v1/game/tokens", game_accounts.service_token),
-    path("internal/v1/game/login", api.game_login),
     path("internal/v1/game/introspect", api.introspect),
     path("internal/v1/game/revoke", api.revoke),
     path("internal/v1/users/lookup-by-id", api.profiles),

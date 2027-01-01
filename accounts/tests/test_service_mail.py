@@ -106,7 +106,7 @@ class ServiceMailTests(TestCase):
         self.assertProblem(self.ask(), 404, "USER_NOT_FOUND")
 
     def test_a_service_needs_the_capability(self):
-        self.application("plain", allow_profiles=True)
+        self.application("plain")
         self.assertProblem(self.ask("plain"), 403, "SERVICE_FORBIDDEN")
 
     def test_malformed_requests(self):

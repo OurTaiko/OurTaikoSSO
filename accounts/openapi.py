@@ -170,22 +170,6 @@ RATE_LIMITED = "`RATE_LIMITED`：尝试过多，按 `Retry-After` 等待。"
 #   refusals  {status: description} for the route's own failures, added to the decorator's
 #   bearer    True when the game account token is required, "optional" when it is only used
 OPERATIONS = {
-    "internal/v1/game/login": {
-        "tag": "业务后端：游戏会话",
-        "summary": "用登录名和密码为游戏签发本服务的会话",
-        "request": obj(
-            {
-                "username": text("登录名，不分大小写。", maxLength=24),
-                "password": text("密码。", minLength=1, maxLength=1024, format="password"),
-            },
-            additionalProperties=False,
-        ),
-        "answers": {200: ("会话已签发。", ref("ServiceSession"))},
-        "refusals": {
-            401: "`LOGIN_INVALID`：登录名或密码不正确，或登录状态在签发前改变。",
-            429: RATE_LIMITED,
-        },
-    },
     "internal/v1/game/introspect": {
         "tag": "业务后端：游戏会话",
         "summary": "验证本服务的游戏会话",
@@ -470,7 +454,7 @@ OPERATIONS = {
     "api/v1/game/tokens": {
         "tag": "游戏",
         "summary": "用游戏账号换取某个业务服务的游戏会话",
-        "description": "答复与该服务自己的 `game/login` 相同；换出的会话随账号令牌一起失效。",
+        "description": "这是取得业务服务游戏会话的唯一途径，服务端用 `/internal/v1/game/introspect` 验证它。换出的会话随账号令牌一起失效。",
         "bearer": True,
         "request": obj(
             {"service": text("业务服务的 client_id。", minLength=1, maxLength=100)}, additionalProperties=False
@@ -502,7 +486,8 @@ def _decorated(route, meta, spec):
     refusals[403] = ["`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。"]
     if service:
         refusals[401] = ["`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。"]
-        refusals[403].append("`SERVICE_FORBIDDEN`：应用没有此接口需要的权限。")
+        if meta["capability"]:
+            refusals[403].append("`SERVICE_FORBIDDEN`：应用没有此接口需要的权限。")
     if takes_body:
         refusals[415] = ["`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。"]
         refusals[400] = ["`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。"]
@@ -521,8 +506,11 @@ def _decorated(route, meta, spec):
 
     description = spec.get("description", "")
     if service:
-        field = ApplicationAccess._meta.get_field(meta["capability"])
-        description += "\n\n需要应用权限「%s」（`%s`）。" % (field.verbose_name, meta["capability"])
+        if meta["capability"]:
+            field = ApplicationAccess._meta.get_field(meta["capability"])
+            description += "\n\n需要应用权限「%s」（`%s`）。" % (field.verbose_name, meta["capability"])
+        else:
+            description += "\n\n不需要应用权限，启用的应用都可以调用。"
         security = [{"ServiceId": [], "ServiceKey": []}]
     elif spec.get("bearer") == "optional":
         security = [{"GameAccount": []}, {}]

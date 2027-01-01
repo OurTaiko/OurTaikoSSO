@@ -27,9 +27,7 @@ class GameAccountTests(TestCase):
             client_type="confidential",
             authorization_grant_type="authorization-code",
         )
-        self.fanmade_access = ApplicationAccess.objects.create(
-            application=self.fanmade, allow_game=True, allow_account_tokens=True
-        )
+        self.fanmade_access = ApplicationAccess.objects.create(application=self.fanmade)
 
     def login(self, **body):
         body = {"username": "player", "password": "Testing!4279", **body}
@@ -327,24 +325,18 @@ class GameAccountTests(TestCase):
         self.assertFalse(traded["user"]["isAdmin"])
         session = GameSession.objects.get()
         self.assertEqual(session.client, self.fanmade)
-        # The business service checks it exactly as one from its own game/login.
+        # The business service checks it with its own key.
         introspect = self.service("introspect", {"accessToken": traded["accessToken"]})
         self.assertEqual(introspect.status_code, 200)
         self.assertEqual(introspect.json()["user"]["id"], self.user.pk)
         # The account token itself is no game session of any service.
         self.assertEqual(self.service("introspect", {"accessToken": token}).status_code, 401)
 
-    def test_trade_needs_the_service_to_opt_in(self):
+    def test_trade_needs_a_service_that_is_on(self):
         token = self.token()
         self.assertEqual(self.trade(token, "missing").status_code, 403)
         self.assertEqual(self.trade(token, "OurTaikoPlay").status_code, 403)
-        self.fanmade_access.allow_account_tokens = False
-        self.fanmade_access.save()
-        self.assertEqual(self.trade(token).status_code, 403)
-        self.fanmade_access.allow_account_tokens, self.fanmade_access.allow_game = True, False
-        self.fanmade_access.save()
-        self.assertEqual(self.trade(token).status_code, 403)
-        self.fanmade_access.allow_game, self.fanmade_access.enabled = True, False
+        self.fanmade_access.enabled = False
         self.fanmade_access.save()
         self.assertEqual(self.trade(token).status_code, 403)
         bad = self.client.post(
@@ -400,10 +392,18 @@ class GameAccountTests(TestCase):
         self.assertEqual(self.introspect(other), 200, "Another device's sessions are its own.")
         self.assertEqual(GameSession.objects.count(), 1)
 
-    def test_a_session_of_a_services_own_login_belongs_to_no_account(self):
-        own = self.service("login", {"username": "player", "password": "Testing!4279"}).json()["accessToken"]
+    def session_of_no_account(self):
+        """One a service made itself by password, before every session was traded for an account."""
+        token = "5" * 64
+        GameSession.objects.create(
+            token_hash=digest(token), user=self.user, client=self.fanmade, auth_version=self.user.auth_version,
+            expires_at=timezone.now() + timedelta(days=7),
+        )
+        return token
+
+    def test_a_session_from_before_belongs_to_no_account(self):
+        own = self.session_of_no_account()
         token = self.token()
-        self.assertIsNone(GameSession.objects.get(token_hash=digest(own)).account)
         self.client.post(
             "/api/v1/game/account/logout", {}, content_type="application/json", HTTP_AUTHORIZATION="Bearer " + token
         )
@@ -415,9 +415,9 @@ class GameAccountTests(TestCase):
         page = self.client.get("/sessions/")
         self.assertContains(page, "Desk PC")
         # The device is one row: the sessions traded for it are not listed beside it, and end
-        # with it. A session of a service's own login is a row of its own.
+        # with it. A session of no account is a row of its own.
         traded = self.trade(token).json()["accessToken"]
-        own = self.service("login", {"username": "player", "password": "Testing!4279"}).json()["accessToken"]
+        own = self.session_of_no_account()
         page = self.client.get("/sessions/")
         self.assertEqual([game.token_hash for game in page.context["games"]], [digest(own)])
         response = self.client.post(

@@ -35,7 +35,7 @@ class AccountTests(TestCase):
     def service(self, client_id, secret):
         app = Application.objects.create(client_id=client_id, name=client_id, client_secret=secret,
             client_type="confidential", authorization_grant_type="authorization-code", algorithm="RS256")
-        ApplicationAccess.objects.create(application=app, allow_game=True, allow_profiles=True, allow_web=True)
+        ApplicationAccess.objects.create(application=app)
         return app
 
     def api(self, path, body, service="fanmade", key="a" * 64, **headers):
@@ -48,14 +48,23 @@ class AccountTests(TestCase):
             **headers,
         )
 
-    def game_login(self):
-        response = self.api("game/login", {"username": "player1", "password": PASSWORD})
+    def game_account(self, username="player1", password=PASSWORD):
+        return self.client.post("/api/v1/game/account/login", {"username": username, "password": password},
+            content_type="application/json")
+
+    def game_session(self, service="fanmade", **account):
+        """What the game gets for a player who signs in to it: a session of one service."""
+        token = self.game_account(**account).json()["token"]
+        response = self.client.post("/api/v1/game/tokens", {"service": service}, content_type="application/json",
+            HTTP_AUTHORIZATION="Bearer " + token)
         self.assertEqual(response.status_code, 200)
-        return response.json()["accessToken"]
+        return response.json()
+
+    def game_login(self):
+        return self.game_session()["accessToken"]
 
     def test_game_wire_contract_and_private_storage(self):
-        response = self.api("game/login", {"username": "player1", "password": PASSWORD})
-        body = response.json()
+        body = self.game_session()
         self.assertEqual(set(body), {"user", "accessToken", "expiresIn"})
         self.assertEqual(body["user"]["id"], self.user.id)
         self.assertRegex(body["accessToken"], r"^[0-9a-f]{64}$")
@@ -65,11 +74,11 @@ class AccountTests(TestCase):
         self.assertFalse(body["user"]["isAdmin"])
 
     def test_game_service_auth_audience_and_cookie_isolation(self):
-        self.assertEqual(self.api("game/login", {}, key="bad").status_code, 401)
-        self.assertEqual(self.api("game/login", {}, HTTP_ORIGIN="http://evil.example").status_code, 403)
+        self.assertEqual(self.api("game/introspect", {}, key="bad").status_code, 401)
+        self.assertEqual(self.api("game/introspect", {}, HTTP_ORIGIN="http://evil.example").status_code, 403)
         self.client.force_login(self.user)
         self.assertEqual(
-            self.client.post("/internal/v1/game/login", {}, content_type="application/json").status_code, 401
+            self.client.post("/internal/v1/game/introspect", {}, content_type="application/json").status_code, 401
         )
         token = self.game_login()
         self.assertEqual(
@@ -83,11 +92,8 @@ class AccountTests(TestCase):
         ClientRole.objects.create(user=self.user, client=self.fanmade, is_admin=True)
         self.user.is_superuser = True
         self.user.save()
-        credentials = {"username": "player1", "password": PASSWORD}
-        self.assertTrue(self.api("game/login", credentials).json()["user"]["isAdmin"])
-        self.assertFalse(
-            self.api("game/login", credentials, service="ese", key="b" * 64).json()["user"]["isAdmin"]
-        )
+        self.assertTrue(self.game_session()["user"]["isAdmin"])
+        self.assertFalse(self.game_session("ese")["user"]["isAdmin"])
 
     def test_expiry_revoke_and_disabled_user(self):
         token = self.game_login()
@@ -100,9 +106,12 @@ class AccountTests(TestCase):
         self.user.is_active = False
         self.user.save()
         self.assertEqual(self.api("game/introspect", {"accessToken": token}).status_code, 401)
-        self.assertEqual(
-            self.api("game/login", {"username": "player1", "password": PASSWORD}).status_code, 401
-        )
+        self.assertEqual(self.game_account().status_code, 401)
+
+    def test_a_service_cannot_sign_anyone_in_with_a_password(self):
+        response = self.api("game/login", {"username": "player1", "password": PASSWORD})
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(GameSession.objects.exists())
 
     def test_public_profiles_are_minimal_and_current(self):
         self.user.nickname = "新名字"
@@ -123,17 +132,17 @@ class AccountTests(TestCase):
                 self.assertEqual(self.api(path, body).status_code, 400)
 
     def test_a_login_name_is_one_name_however_it_is_capitalised(self):
-        # Signing in: the website, a service's game login, and the name as registered in the answer.
+        # Signing in: the website, the game, and the name as registered in the answer.
         for name in ["player1", "Player1", "PLAYER1"]:
             browser = Client()
             response = browser.post("/login/", {"username": name, "password": PASSWORD})
             self.assertEqual(response.status_code, 302, name)
             self.assertEqual(browser.session["_auth_user_id"], self.user.pk)
-            response = self.api("game/login", {"username": name, "password": PASSWORD})
+            response = self.game_account(name)
             self.assertEqual(response.status_code, 200, name)
             self.assertEqual(response.json()["user"]["username"], "player1")
         self.assertEqual(self.client.post("/login/", {"username": "PLAYER1", "password": "bad"}).status_code, 200)
-        self.assertEqual(self.api("game/login", {"username": "PLAYER", "password": PASSWORD}).status_code, 401)
+        self.assertEqual(self.game_account("PLAYER").status_code, 401)
         # Registering: a name that differs from someone's only in case is taken.
         response = self.client.post("/register/", {
             "username": "PLAYER1", "nickname": "别人", "email": "other@example.test",
@@ -150,8 +159,8 @@ class AccountTests(TestCase):
     def test_failed_sign_ins_count_together_however_the_name_is_capitalised(self):
         for attempt in range(15):
             name = ["player1", "Player1", "PLAYER1"][attempt % 3]
-            self.assertEqual(self.api("game/login", {"username": name, "password": "bad"}).status_code, 401)
-        self.assertEqual(self.api("game/login", {"username": "pLAYER1", "password": PASSWORD}).status_code, 429)
+            self.assertEqual(self.game_account(name, "bad").status_code, 401)
+        self.assertEqual(self.game_account("pLAYER1").status_code, 429)
 
     def test_profiles_by_username_are_whole_names_minimal_and_current(self):
         path = "users/lookup-by-username"
@@ -177,17 +186,26 @@ class AccountTests(TestCase):
         self.user.is_active = False
         self.user.save()
         self.assertEqual(self.api(path, {"usernames": ["player1"]}).json(), {"users": []})
-        ApplicationAccess.objects.filter(application=self.fanmade).update(allow_profiles=False)
-        self.assertEqual(self.api(path, {"usernames": ["player1"]}).status_code, 403)
+
+    def test_looking_accounts_up_needs_an_application_that_is_on(self):
+        access = ApplicationAccess.objects.filter(application=self.fanmade)
+        asks = {
+            "users/lookup": {"userIds": [self.user.pk]},
+            "users/lookup-by-id": {"userIds": [self.user.pk]},
+            "users/lookup-by-username": {"usernames": ["player1"]},
+            "users/search": {"query": self.user.nickname},
+        }
+        for path, body in asks.items():
+            response = self.api(path, body)
+            self.assertContains(response, self.user.pk, msg_prefix=path)
+        access.update(enabled=False)
+        for path, body in asks.items():
+            self.assertEqual(self.api(path, body).status_code, 401, path)
 
     def test_login_rate_limit_shared_with_browser(self):
         for _ in range(15):
-            self.assertEqual(
-                self.api("game/login", {"username": "player1", "password": "bad"}).status_code, 401
-            )
-        self.assertEqual(
-            self.api("game/login", {"username": "player1", "password": PASSWORD}).status_code, 429
-        )
+            self.assertEqual(self.game_account(password="bad").status_code, 401)
+        self.assertEqual(self.game_account().status_code, 429)
         response = self.client.post("/login/", {"username": "player1", "password": PASSWORD})
         self.assertContains(response, "尝试次数过多")
 
@@ -328,9 +346,7 @@ class AccountTests(TestCase):
         self.user.password = "bcrypt$" + bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(rounds=4)).decode()
         self.user.save()
         self.assertIsNone(authenticate(username="player1", password="长" * 40))
-        self.assertEqual(
-            self.api("game/login", {"username": "player1", "password": "x" * 100}).status_code, 401
-        )
+        self.assertEqual(self.game_account(password="x" * 100).status_code, 401)
 
     def test_unverified_email_cannot_reset_existing_account(self):
         self.user.email_verified = False
@@ -358,8 +374,7 @@ class AccountTests(TestCase):
         stale_user = User.objects.get(pk=self.user.pk)
         self.user.set_password("NewerPassword!8279")
         self.user.save()
-        response = self.api("game/login", {"username": self.user.username, "password": "NewerPassword!8279"})
-        token = response.json()["accessToken"]
+        token = self.game_session(password="NewerPassword!8279")["accessToken"]
         stale_user.last_login = timezone.now()
         stale_user.save(update_fields=["last_login"])
         self.assertEqual(self.api("game/introspect", {"accessToken": token}).status_code, 200)

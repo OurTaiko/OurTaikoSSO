@@ -45,33 +45,11 @@ class Command(BaseCommand):
                 redirect_uris=settings.SSO_BASE_URL + "/dev/demo/callback/",
             )
             config["webDemo"] = {"clientId": "ourtaiko-dev-web", "clientSecret": secret}
-        if not Application.objects.filter(client_id="ourtaiko-fanmade-web").exists():
-            secret = secrets.token_urlsafe(48)
-            Application.objects.create(
-                name="OurTaiko Fanmade",
-                client_id="ourtaiko-fanmade-web",
-                client_secret=secret,
-                client_type=Application.CLIENT_CONFIDENTIAL,
-                authorization_grant_type=Application.GRANT_AUTHORIZATION_CODE,
-                algorithm="RS256",
-                redirect_uris="http://127.0.0.1:5173/api/v1/auth/sso/callback",
-            )
-            config["fanmadeWeb"] = {"clientId": "ourtaiko-fanmade-web", "clientSecret": secret}
-        if "fanmadeWeb" not in config:
-            raise CommandError("Fanmade web client secret file is missing; refusing to rotate silently.")
-        fanmade = Application.objects.get(client_id="ourtaiko-fanmade-web")
-        ApplicationAccess.objects.get_or_create(
-            application=fanmade,
-            defaults={
-                "allow_game": True,
-                "allow_profiles": True,
-                "allow_web": True,
-            },
-        )
-        config["fanmade"] = {
-            "serviceId": fanmade.client_id,
-            "serviceKey": config["fanmadeWeb"]["clientSecret"],
-        }
+        if "webDemo" not in config:
+            raise CommandError("The demo client's secret file is missing; refusing to rotate silently.")
+        demo = Application.objects.get(client_id="ourtaiko-dev-web")
+        ApplicationAccess.objects.get_or_create(application=demo)
+        config["demo"] = {"serviceId": demo.client_id, "serviceKey": config["webDemo"]["clientSecret"]}
         if not Application.objects.filter(client_id="ese").exists():
             secret = secrets.token_hex(32)
             ese = Application.objects.create(
@@ -82,7 +60,7 @@ class Command(BaseCommand):
                 authorization_grant_type="client-credentials",
                 algorithm="RS256",
             )
-            ApplicationAccess.objects.create(application=ese, allow_game=True, allow_profiles=True)
+            ApplicationAccess.objects.create(application=ese)
             config["ese"] = {"serviceId": "ese", "serviceKey": secret}
         elif "ese" not in config:
             raise CommandError(

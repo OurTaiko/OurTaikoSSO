@@ -16,7 +16,6 @@ class ClientAdminTests(TestCase):
             "client_id": "ese",
             "name": "ESE",
             "enabled": "on",
-            "allow_profiles": "on",
             "client_type": "confidential",
             "authorization_grant_type": "client-credentials",
             "algorithm": "RS256",
@@ -96,7 +95,7 @@ class ClientAdminTests(TestCase):
     def test_admin_is_single_application_and_public_cannot_gain_internal_access(self):
         index = self.client.get("/admin/")
         self.assertNotContains(index, "/accounts/gameclient/")
-        response = self.client.post(self.add_url, {**self.data, "client_type": "public"})
+        response = self.client.post(self.add_url, {**self.data, "client_type": "public", "allow_mail": "on"})
         self.assertEqual(response.status_code, 200)
         # Only the game client from migration 0007 exists.
         self.assertFalse(Application.objects.exclude(client_id="OurTaikoPlay").exists())

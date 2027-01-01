@@ -20,7 +20,7 @@ class LanguageTests(TestCase):
         )
         self.app.client_secret = "a" * 64
         self.app.save()
-        ApplicationAccess.objects.create(application=self.app, allow_game=True, allow_web=True, allow_profiles=True)
+        ApplicationAccess.objects.create(application=self.app)
         self.service = self.app
         self.token = AccessToken.objects.create(
             user=self.user,
