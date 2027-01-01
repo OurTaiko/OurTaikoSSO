@@ -408,7 +408,6 @@ class ExternalAdminTests(TestCase):
             "client_id": client_id,
             "enabled": "on",
             "client_type": "confidential",
-            "authorization_grant_type": "authorization-code",
             "redirect_uris": "https://example.test/callback",
             "algorithm": "RS256",
             "allow_external_link": "on",
@@ -420,9 +419,7 @@ class ExternalAdminTests(TestCase):
         self.client.force_login(self.admin)
         error = "外源账号查询和绑定只能开在"
         self.assertContains(self.application_form("public-web", client_type="public"), error)
-        self.assertContains(
-            self.application_form("backend-only", authorization_grant_type="client-credentials"), error
-        )
+        self.assertContains(self.application_form("backend-only", redirect_uris=""), error)
         self.assertFalse(Application.objects.filter(client_id__in=["public-web", "backend-only"]).exists())
         for client_id in ("partner-a", "partner-b"):
             self.assertNotContains(self.application_form(client_id), error)
