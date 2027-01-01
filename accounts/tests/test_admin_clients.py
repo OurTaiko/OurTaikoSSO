@@ -4,7 +4,7 @@ from django.contrib.auth.models import Permission
 from django.test import Client, TestCase
 from oauth2_provider.models import Application
 
-from accounts.models import User
+from accounts.models import ApplicationAccess, User
 
 
 class ClientAdminTests(TestCase):
@@ -17,7 +17,6 @@ class ClientAdminTests(TestCase):
             "name": "ESE",
             "enabled": "on",
             "client_type": "confidential",
-            "authorization_grant_type": "client-credentials",
             "algorithm": "RS256",
         }
 
@@ -46,6 +45,32 @@ class ClientAdminTests(TestCase):
         duplicate = self.client.post(self.add_url, self.data)
         self.assertNotContains(duplicate, secret)
         self.assertTrue(check_password(secret, Application.objects.get(client_id="ese").client_secret))
+
+    def test_the_redirect_addresses_decide_about_website_sign_in(self):
+        self.create_service()
+        self.assertNotContains(self.client.get(self.change_url), "authorization_grant_type")
+        address = "https://example.test/callback"
+        for uris, grant in (
+            (None, "client-credentials"),
+            (address, "authorization-code"),
+            (" \n", "client-credentials"),
+        ):
+            if uris is not None:
+                response = self.client.post(self.change_url, {**self.data, "redirect_uris": uris})
+                self.assertEqual(response.status_code, 302)
+            self.app.refresh_from_db()
+            self.assertEqual(self.app.authorization_grant_type, grant)
+
+    def test_the_game_client_can_be_switched_off_and_on(self):
+        game = Application.objects.get(client_id="OurTaikoPlay")
+        data = {"name": game.name, "client_type": "public", "algorithm": "RS256"}
+        for enabled in (False, True):
+            response = self.client.post(
+                f"/admin/oauth2_provider/application/{game.pk}/change/",
+                data | ({"enabled": "on"} if enabled else {}),
+            )
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(ApplicationAccess.objects.get(application=game).enabled, enabled)
 
     def lookup(self, secret):
         return self.client.post(

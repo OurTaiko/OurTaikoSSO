@@ -39,7 +39,7 @@ class UnifiedApplicationForm(forms.ModelForm):
     allow_external_link = forms.BooleanField(
         label="允许外源账号查询和绑定",
         required=False,
-        help_text="供另一个平台把它的账号与 OurTaiko 账号绑定：可以读取刚授权或已与本应用绑定的账号的昵称和邮箱，并建立绑定。只能开在 confidential 的网站登录应用上。",
+        help_text="供另一个平台把它的账号与 OurTaiko 账号绑定：可以读取刚授权或已与本应用绑定的账号的昵称和邮箱，并建立绑定。只能开在填了回调地址的 confidential 应用上。",
     )
     allow_mail = forms.BooleanField(
         label="允许给用户发通知邮件",
@@ -53,17 +53,15 @@ class UnifiedApplicationForm(forms.ModelForm):
             "name",
             "client_id",
             "client_type",
-            "authorization_grant_type",
             "redirect_uris",
             "algorithm",
         )
+        help_texts = {
+            "redirect_uris": "一行一个，要与应用实际使用的完全一致。填了就能用于网站登录；不填就只能调用后端接口。",
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["authorization_grant_type"].choices = [
-            ("authorization-code", "网站登录（Authorization code）"),
-            ("client-credentials", "仅后端接口（不提供网站登录）"),
-        ]
         self.fields["algorithm"].choices = [("RS256", "RS256")]
         self.fields["algorithm"].initial = "RS256"
         if self.instance.pk:
@@ -74,24 +72,28 @@ class UnifiedApplicationForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        # An application signs people in on its website if it has an address to return them to.
+        website = bool((data.get("redirect_uris") or "").split())
+        self.instance.authorization_grant_type = (
+            Application.GRANT_AUTHORIZATION_CODE if website else Application.GRANT_CLIENT_CREDENTIALS
+        )
         if data.get("client_type") != Application.CLIENT_CONFIDENTIAL and data.get("allow_mail"):
             raise forms.ValidationError("内部接口只允许能够保管密钥的 confidential 后端应用。")
         # Lookup and link are granted by the user signing in to this application through OIDC.
         if data.get("allow_external_link") and (
-            data.get("client_type") != Application.CLIENT_CONFIDENTIAL
-            or data.get("authorization_grant_type") != Application.GRANT_AUTHORIZATION_CODE
+            data.get("client_type") != Application.CLIENT_CONFIDENTIAL or not website
         ):
-            raise forms.ValidationError("外源账号查询和绑定只能开在 confidential 的网站登录应用上。")
+            raise forms.ValidationError("外源账号查询和绑定只能开在填了回调地址的 confidential 应用上。")
         return data
 
 
 class UnifiedApplicationAdmin(admin.ModelAdmin):
     form = UnifiedApplicationForm
-    list_display = ("name", "client_id", "client_type", "authorization_grant_type")
+    list_display = ("name", "client_id", "client_type", "website")
     search_fields = ("name", "client_id")
     fieldsets = (
         ("应用", {"fields": ("name", "client_id", "enabled", "credentials")}),
-        ("登录方式", {"fields": ("client_type", "authorization_grant_type", "redirect_uris", "algorithm")}),
+        ("登录方式", {"fields": ("client_type", "redirect_uris", "algorithm")}),
         (
             "后端接口权限",
             {
@@ -112,6 +114,10 @@ class UnifiedApplicationAdmin(admin.ModelAdmin):
                 "show_save_and_add_another": False,
             }
         return super().changeform_view(request, object_id, form_url, extra_context)
+
+    @admin.display(description="网站登录", boolean=True)
+    def website(self, obj):
+        return bool(obj.redirect_uris.split())
 
     @admin.display(description="应用密钥")
     def credentials(self, obj):
