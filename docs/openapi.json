@@ -14,7 +14,7 @@
   "tags": [
     {
       "name": "业务后端：游戏会话",
-      "description": "业务后端替游戏登录、验证和撤销游戏会话。"
+      "description": "业务后端验证和撤销游戏会话。"
     },
     {
       "name": "业务后端：网站令牌",
@@ -34,7 +34,7 @@
     },
     {
       "name": "游戏",
-      "description": "游戏本身调用：登录、浏览器授权、换取各业务服务的游戏会话。"
+      "description": "游戏本身调用：浏览器授权登录、换取各业务服务的游戏会话。"
     },
     {
       "name": "OAuth 2.0 与 OIDC",
@@ -323,130 +323,6 @@
                 },
                 "required": [
                   "deviceCode"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/game/account/login": {
-      "post": {
-        "operationId": "game_accounts_login",
-        "tags": [
-          "游戏"
-        ],
-        "summary": "用登录名和密码登录游戏账号",
-        "description": "",
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "已登录。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GameAccount"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "`LOGIN_INVALID`：登录名或密码不正确，或登录状态在签发前改变。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `GAME_DISABLED`：游戏登录暂不可用。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "405": {
-            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "`RATE_LIMITED`：尝试过多，按 `Retry-After` 等待。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "integer"
-                },
-                "description": "等待的秒数。"
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "username": {
-                    "type": "string",
-                    "description": "登录名，不分大小写。",
-                    "maxLength": 24
-                  },
-                  "password": {
-                    "type": "string",
-                    "description": "密码。",
-                    "minLength": 1,
-                    "maxLength": 1024,
-                    "format": "password"
-                  },
-                  "deviceName": {
-                    "type": "string",
-                    "description": "设备名，显示在「登录设备」里；取前 80 个可见字符。"
-                  }
-                },
-                "additionalProperties": false,
-                "required": [
-                  "username",
-                  "password"
                 ]
               }
             }
@@ -3041,7 +2917,7 @@
       "GameAccount": {
         "type": "http",
         "scheme": "bearer",
-        "description": "游戏账号令牌，由游戏的登录或浏览器授权换得。"
+        "description": "游戏账号令牌，由浏览器授权换得。"
       },
       "AccessToken": {
         "type": "http",

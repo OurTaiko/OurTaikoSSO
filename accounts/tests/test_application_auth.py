@@ -9,6 +9,8 @@ from oauth2_provider.models import AccessToken, Application
 from accounts import security
 from accounts.models import ApplicationAccess, ClientRole, GameSession, SocialAccount, User
 
+from .games import sign_in_game
+
 
 class UnifiedAuthenticationTests(TestCase):
     def setUp(self):
@@ -41,8 +43,7 @@ class UnifiedAuthenticationTests(TestCase):
         )
 
     def game_session(self):
-        account = self.client.post("/api/v1/game/account/login", {"username": "player", "password": "Testing!4279"},
-            content_type="application/json").json()
+        account = sign_in_game(self.user)
         return self.client.post("/api/v1/game/tokens", {"service": self.app.client_id}, content_type="application/json",
             HTTP_AUTHORIZATION="Bearer " + account["token"]).json()
 

@@ -146,18 +146,18 @@ SECURITY_SCHEMES = {
     "GameAccount": {
         "type": "http",
         "scheme": "bearer",
-        "description": "游戏账号令牌，由游戏的登录或浏览器授权换得。",
+        "description": "游戏账号令牌，由浏览器授权换得。",
     },
     "AccessToken": {"type": "http", "scheme": "bearer", "description": "OIDC 访问令牌。"},
 }
 
 TAGS = [
-    ("业务后端：游戏会话", "业务后端替游戏登录、验证和撤销游戏会话。"),
+    ("业务后端：游戏会话", "业务后端验证和撤销游戏会话。"),
     ("业务后端：网站令牌", "业务后端验证和撤销它自己的 OIDC 令牌。"),
     ("业务后端：用户资料", "批量查询公开的昵称和头像。"),
     ("业务后端：通知邮件", "请账号中心给某个账号的邮箱发一封通知；调用方看不到地址。"),
     ("业务后端：外源账号", "把 OurTaiko 账号和调用方平台自己的账号绑定。答复使用 Envelope。"),
-    ("游戏", "游戏本身调用：登录、浏览器授权、换取各业务服务的游戏会话。"),
+    ("游戏", "游戏本身调用：浏览器授权登录、换取各业务服务的游戏会话。"),
     ("OAuth 2.0 与 OIDC", "网站登录：授权码 + PKCE。由 Django OAuth Toolkit 提供。"),
     ("运行状态", "存活与就绪检查，以及头像文件。"),
 ]
@@ -375,25 +375,6 @@ OPERATIONS = {
         "refusals": {
             404: "`NOT_FOUND`：账号不存在或没有刚登录过本应用。",
             409: "`ALREADY_LINKED`：任意一边已经绑定了别的账号。",
-            429: RATE_LIMITED,
-        },
-    },
-    "api/v1/game/account/login": {
-        "tag": "游戏",
-        "summary": "用登录名和密码登录游戏账号",
-        "request": obj(
-            {
-                "username": text("登录名，不分大小写。", maxLength=24),
-                "password": text("密码。", minLength=1, maxLength=1024, format="password"),
-                "deviceName": text("设备名，显示在「登录设备」里；取前 80 个可见字符。"),
-            },
-            optional=("deviceName",),
-            additionalProperties=False,
-        ),
-        "answers": {200: ("已登录。", ref("GameAccount"))},
-        "refusals": {
-            401: "`LOGIN_INVALID`：登录名或密码不正确，或登录状态在签发前改变。",
-            403: "`GAME_DISABLED`：游戏登录暂不可用。",
             429: RATE_LIMITED,
         },
     },

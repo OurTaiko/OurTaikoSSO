@@ -14,6 +14,8 @@ from oauth2_provider.models import Application
 from accounts.models import ApplicationAccess, GameAccount, GameAuthorization, GameSession, User
 from accounts.security import client_ip, digest
 
+from .games import sign_in_game
+
 
 class GameAccountTests(TestCase):
     def setUp(self):
@@ -28,16 +30,6 @@ class GameAccountTests(TestCase):
             authorization_grant_type="authorization-code",
         )
         self.fanmade_access = ApplicationAccess.objects.create(application=self.fanmade)
-
-    def login(self, **body):
-        body = {"username": "player", "password": "Testing!4279", **body}
-        return self.client.post("/api/v1/game/account/login", body, content_type="application/json")
-
-    def test_the_login_name_may_be_typed_in_any_case(self):
-        response = self.login(username="PLAYER")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["user"]["username"], "player")
-        self.assertEqual(self.login(username="PLAYER", password="wrong").status_code, 401)
 
     @override_settings(TRUSTED_PROXY_CIDRS=(ip_network("192.0.2.1/32"),))
     def test_device_start_quota_uses_only_the_verified_proxy_address(self):
@@ -228,9 +220,7 @@ class GameAccountTests(TestCase):
         self.assertFalse(GameAccount.objects.exists())
 
     def token(self):
-        response = self.login(deviceName="Desk PC")
-        self.assertEqual(response.status_code, 200)
-        return response.json()["token"]
+        return sign_in_game(self.user)["token"]
 
     def session(self, token):
         return self.client.get("/api/v1/game/account/session", HTTP_AUTHORIZATION="Bearer " + token)
@@ -257,11 +247,8 @@ class GameAccountTests(TestCase):
         self.assertEqual(self.game.redirect_uris, "")
         self.assertTrue(ApplicationAccess.objects.get(application=self.game).enabled)
 
-    def test_login_returns_a_sliding_token_and_never_stores_it(self):
-        response = self.login(deviceName="Desk\nPC")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("no-store", response["Cache-Control"])
-        body = response.json()
+    def test_signing_in_returns_a_sliding_token_and_never_stores_it(self):
+        body = sign_in_game(self.user, "Desk\nPC")
         self.assertRegex(body["token"], r"^[0-9a-f]{64}$")
         self.assertEqual(body["user"]["id"], self.user.pk)
         self.assertEqual(body["user"]["nickname"], "Player")
@@ -273,26 +260,24 @@ class GameAccountTests(TestCase):
             account.expires_at, timezone.now() + timedelta(days=30), delta=timedelta(minutes=1)
         )
 
-    def test_bad_credentials_shapes_and_browsers_are_refused(self):
-        self.assertEqual(self.login(password="wrong").status_code, 401)
-        self.assertEqual(self.login(extra=1).status_code, 400)
-        self.assertEqual(
-            self.client.post("/api/v1/game/account/login", "x", content_type="text/plain").status_code, 415
-        )
-        browser = self.client.post(
+    def test_a_game_cannot_sign_in_with_a_password(self):
+        response = self.client.post(
             "/api/v1/game/account/login",
             {"username": "player", "password": "Testing!4279"},
             content_type="application/json",
-            HTTP_ORIGIN="https://evil.test",
         )
-        self.assertEqual(browser.status_code, 403)
-        self.assertEqual(self.client.get("/api/v1/game/account/login").status_code, 405)
+        self.assertEqual(response.status_code, 404)
         self.assertFalse(GameAccount.objects.exists())
 
-    def test_login_is_rate_limited_like_other_sign_ins(self):
-        for _ in range(15):
-            self.login(password="wrong")
-        self.assertEqual(self.login().status_code, 429)
+    def test_wrong_shapes_and_browsers_are_refused(self):
+        path = "/api/v1/game/account/device"
+        started = self.client.post(path, {}, content_type="application/json")
+        self.assertIn("no-store", started["Cache-Control"])
+        self.assertEqual(self.client.post(path, "x", content_type="text/plain").status_code, 415)
+        self.assertEqual(self.client.post(path, [1], content_type="application/json").status_code, 400)
+        browser = self.client.post(path, {}, content_type="application/json", HTTP_ORIGIN="https://evil.test")
+        self.assertEqual(browser.status_code, 403)
+        self.assertEqual(self.client.get(path).status_code, 405)
 
     def test_session_slides_the_expiry_forward(self):
         token = self.token()
@@ -363,7 +348,8 @@ class GameAccountTests(TestCase):
         access.enabled = False
         access.save()
         self.assertEqual(self.session(token).status_code, 401)
-        self.assertEqual(self.login().status_code, 403)
+        refused = self.client.post("/api/v1/game/account/device", {}, content_type="application/json")
+        self.assertEqual((refused.status_code, refused.json()["code"]), (403, "GAME_DISABLED"))
 
     def test_logout_removes_only_that_device(self):
         first, second = self.token(), self.token()
