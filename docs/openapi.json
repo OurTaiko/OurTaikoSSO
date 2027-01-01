@@ -622,7 +622,7 @@
           "游戏"
         ],
         "summary": "用游戏账号换取某个业务服务的游戏会话",
-        "description": "答复与该服务自己的 `game/login` 相同；换出的会话随账号令牌一起失效。",
+        "description": "这是取得业务服务游戏会话的唯一途径，服务端用 `/internal/v1/game/introspect` 验证它。换出的会话随账号令牌一起失效。",
         "security": [
           {
             "GameAccount": []
@@ -1175,7 +1175,7 @@
           "业务后端：游戏会话"
         ],
         "summary": "验证本服务的游戏会话",
-        "description": "需要应用权限「允许游戏登录和会话接口」（`allow_game`）。",
+        "description": "不需要应用权限，启用的应用都可以调用。",
         "security": [
           {
             "ServiceId": [],
@@ -1214,7 +1214,7 @@
             }
           },
           "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
             "content": {
               "application/json": {
                 "schema": {
@@ -1267,131 +1267,6 @@
         }
       }
     },
-    "/internal/v1/game/login": {
-      "post": {
-        "operationId": "api_game_login",
-        "tags": [
-          "业务后端：游戏会话"
-        ],
-        "summary": "用登录名和密码为游戏签发本服务的会话",
-        "description": "需要应用权限「允许游戏登录和会话接口」（`allow_game`）。",
-        "security": [
-          {
-            "ServiceId": [],
-            "ServiceKey": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "会话已签发。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceSession"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "`REQUEST_INVALID`：请求体不是 JSON 对象，字段不符合要求，或超过 32 KiB。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "`SERVICE_UNAUTHORIZED`：缺少业务服务凭证，或凭证无效、应用未启用。 `LOGIN_INVALID`：登录名或密码不正确，或登录状态在签发前改变。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "405": {
-            "description": "`METHOD_NOT_ALLOWED`：只接受 POST。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "`CONTENT_TYPE_INVALID`：`Content-Type` 不是 `application/json`。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "`RATE_LIMITED`：尝试过多，按 `Retry-After` 等待。",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "integer"
-                },
-                "description": "等待的秒数。"
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "username": {
-                    "type": "string",
-                    "description": "登录名，不分大小写。",
-                    "maxLength": 24
-                  },
-                  "password": {
-                    "type": "string",
-                    "description": "密码。",
-                    "minLength": 1,
-                    "maxLength": 1024,
-                    "format": "password"
-                  }
-                },
-                "additionalProperties": false,
-                "required": [
-                  "username",
-                  "password"
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
     "/internal/v1/game/revoke": {
       "post": {
         "operationId": "api_revoke",
@@ -1399,7 +1274,7 @@
           "业务后端：游戏会话"
         ],
         "summary": "撤销本服务的游戏会话",
-        "description": "会话不存在时同样答复成功。\n\n需要应用权限「允许游戏登录和会话接口」（`allow_game`）。",
+        "description": "会话不存在时同样答复成功。\n\n不需要应用权限，启用的应用都可以调用。",
         "security": [
           {
             "ServiceId": [],
@@ -1449,7 +1324,7 @@
             }
           },
           "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
             "content": {
               "application/json": {
                 "schema": {
@@ -1509,7 +1384,7 @@
           "业务后端：用户资料"
         ],
         "summary": "按账号 ID 批量查询公开资料（旧地址）",
-        "description": "只为兼容保留，与 `/internal/v1/users/lookup-by-id` 完全相同；新的调用方用后者。\n\n需要应用权限「允许用户资料查询」（`allow_profiles`）。",
+        "description": "只为兼容保留，与 `/internal/v1/users/lookup-by-id` 完全相同；新的调用方用后者。\n\n不需要应用权限，启用的应用都可以调用。",
         "security": [
           {
             "ServiceId": [],
@@ -1559,7 +1434,7 @@
             }
           },
           "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
             "content": {
               "application/json": {
                 "schema": {
@@ -1624,7 +1499,7 @@
           "业务后端：用户资料"
         ],
         "summary": "按账号 ID 批量查询公开资料",
-        "description": "不存在或已停用的账号不出现在答复里；顺序不保证。\n\n需要应用权限「允许用户资料查询」（`allow_profiles`）。",
+        "description": "不存在或已停用的账号不出现在答复里；顺序不保证。\n\n不需要应用权限，启用的应用都可以调用。",
         "security": [
           {
             "ServiceId": [],
@@ -1674,7 +1549,7 @@
             }
           },
           "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
             "content": {
               "application/json": {
                 "schema": {
@@ -1738,7 +1613,7 @@
           "业务后端：用户资料"
         ],
         "summary": "按登录名批量查询公开资料",
-        "description": "按整个登录名匹配，不分大小写；答复里的登录名保持注册时的写法。\n\n需要应用权限「允许用户资料查询」（`allow_profiles`）。",
+        "description": "按整个登录名匹配，不分大小写；答复里的登录名保持注册时的写法。\n\n不需要应用权限，启用的应用都可以调用。",
         "security": [
           {
             "ServiceId": [],
@@ -1813,7 +1688,7 @@
             }
           },
           "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2064,7 +1939,7 @@
           "业务后端：用户资料"
         ],
         "summary": "按昵称搜索账号 ID",
-        "description": "昵称包含 `query`（不分大小写）的启用账号，按 ID 升序，一次至多 1000 个。\n\n需要应用权限「允许用户资料查询」（`allow_profiles`）。",
+        "description": "昵称包含 `query`（不分大小写）的启用账号，按 ID 升序，一次至多 1000 个。\n\n不需要应用权限，启用的应用都可以调用。",
         "security": [
           {
             "ServiceId": [],
@@ -2122,7 +1997,7 @@
             }
           },
           "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2187,7 +2062,7 @@
           "业务后端：网站令牌"
         ],
         "summary": "验证发给本应用的 OIDC 访问令牌",
-        "description": "需要应用权限「允许网站令牌查询和撤销」（`allow_web`）。",
+        "description": "不需要应用权限，启用的应用都可以调用。",
         "security": [
           {
             "ServiceId": [],
@@ -2226,7 +2101,7 @@
             }
           },
           "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
             "content": {
               "application/json": {
                 "schema": {
@@ -2287,7 +2162,7 @@
           "业务后端：网站令牌"
         ],
         "summary": "撤销本应用的访问令牌和刷新令牌",
-        "description": "网站登出时调用。访问令牌过期后仍然可以撤销；刷新令牌连同它的整个轮换链一起撤销。令牌不存在时同样答复成功。\n\n需要应用权限「允许网站令牌查询和撤销」（`allow_web`）。",
+        "description": "网站登出时调用。访问令牌过期后仍然可以撤销；刷新令牌连同它的整个轮换链一起撤销。令牌不存在时同样答复成功。\n\n不需要应用权限，启用的应用都可以调用。",
         "security": [
           {
             "ServiceId": [],
@@ -2337,7 +2212,7 @@
             }
           },
           "403": {
-            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。 `SERVICE_FORBIDDEN`：应用没有此接口需要的权限。",
+            "description": "`ORIGIN_INVALID`：请求带了 `Origin`；此接口不供浏览器调用。",
             "content": {
               "application/json": {
                 "schema": {

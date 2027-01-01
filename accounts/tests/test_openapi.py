@@ -36,14 +36,14 @@ class OpenAPIDocumentTests(TestCase):
 
     def test_a_route_without_a_description_stops_the_export(self):
         described = dict(openapi.OPERATIONS)
-        del described["internal/v1/game/login"]
+        del described["internal/v1/game/revoke"]
         with mock.patch.object(openapi, "OPERATIONS", described), self.assertRaisesMessage(
-            LookupError, "internal/v1/game/login"
+            LookupError, "internal/v1/game/revoke"
         ):
             openapi.build()
 
     def test_a_description_without_a_route_stops_the_export(self):
-        described = openapi.OPERATIONS | {"internal/v1/gone": openapi.OPERATIONS["internal/v1/game/login"]}
+        described = openapi.OPERATIONS | {"internal/v1/gone": openapi.OPERATIONS["internal/v1/game/revoke"]}
         with mock.patch.object(openapi, "OPERATIONS", described), self.assertRaisesMessage(
             LookupError, "internal/v1/gone"
         ):

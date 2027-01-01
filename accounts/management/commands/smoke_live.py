@@ -30,7 +30,7 @@ class Command(BaseCommand):
             browser.trust_env = False
             base = settings.SSO_BASE_URL
 
-            def api(path, body, service="fanmade"):
+            def api(path, body, service="demo"):
                 credentials = config[service]
                 return browser.post(
                     base + "/internal/v1/" + path,
@@ -50,17 +50,34 @@ class Command(BaseCommand):
                     timeout=10,
                 )
 
-            try:
-                response = api("game/login", {"username": user.username, "password": password})
+            def sign_in(password):
+                return requests.post(
+                    base + "/api/v1/game/account/login",
+                    json={"username": user.username, "password": password},
+                    timeout=10,
+                )
+
+            def game_session(password):
+                account = sign_in(password)
+                account.raise_for_status()
+                response = requests.post(
+                    base + "/api/v1/game/tokens",
+                    json={"service": config["demo"]["serviceId"]},
+                    headers={"Authorization": "Bearer " + account.json()["token"]},
+                    timeout=10,
+                )
                 response.raise_for_status()
-                token = response.json()["accessToken"]
+                return response.json()["accessToken"]
+
+            try:
+                token = game_session(password)
                 assert len(token) == 64
                 assert api("game/introspect", {"accessToken": token}).json()["user"]["id"] == user.pk
                 assert api("game/introspect", {"accessToken": token}, "ese").status_code == 401
                 response = form("/login/", {"username": user.username, "password": password})
                 assert response.status_code == 200 and "你好，HTTP 联调" in response.text
-                response = form("/profile/", {"nickname": "HTTP 联调完成"})
-                assert response.status_code == 200 and "昵称已更新" in response.text
+                response = form("/profile/", {"nickname": "HTTP 联调完成", "preferred_language": "zh-hans"})
+                assert response.status_code == 200 and "个人资料已更新" in response.text
                 assert (
                     api("users/lookup", {"userIds": [user.pk]}).json()["users"][0]["nickname"]
                     == "HTTP 联调完成"
@@ -72,10 +89,8 @@ class Command(BaseCommand):
                 )
                 assert response.status_code == 200 and "密码已更新" in response.text
                 assert api("game/introspect", {"accessToken": token}).status_code == 401
-                assert api("game/login", {"username": user.username, "password": password}).status_code == 401
-                response = api("game/login", {"username": user.username, "password": new_password})
-                response.raise_for_status()
-                new_token = response.json()["accessToken"]
+                assert sign_in(password).status_code == 401
+                new_token = game_session(new_password)
                 assert api("game/revoke", {"accessToken": new_token}).status_code == 200
                 assert api("game/introspect", {"accessToken": new_token}).status_code == 401
             finally:

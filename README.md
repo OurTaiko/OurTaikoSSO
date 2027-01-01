@@ -2,13 +2,13 @@
 
 数据库表、字段、索引和认证数据生命周期见 [数据库结构文档](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoSSO/docs/DATABASE.md)。
 
-独立账号中心：Django 5.2 LTS 一体化页面和后端，Django OAuth Toolkit 提供 OIDC 授权码 + PKCE。游戏通过受保护的服务端兼容接口认证，YataiDON 的登录协议不需要改变。
+独立账号中心：Django 5.2 LTS 一体化页面和后端，Django OAuth Toolkit 提供 OIDC 授权码 + PKCE。游戏在这里登录一次，再换取各业务服务的会话，业务后端用内部接口确认会话是谁的。
 
 正式账号中心：**https://sso.ourtaiko.org**。其他平台接入请阅读 **[中文接入教程](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoSSO/docs/INTEGRATION.md)**，包含管理员登记应用、向接入方交付配置、网站登录回调、会话撤销和可信游戏后端接入。
 
 ## 本地运行
 
-默认地址 **http://127.0.0.1:8090**。开发数据库为本机 PostgreSQL 的 `ourtaiko_sso_dev`，与原来的 `ourtaiko_fanmade` 分开。依赖由 `uv.lock` 固定，需要 Python 3.12+、uv 和 PostgreSQL。
+默认地址 **http://127.0.0.1:8090**。开发数据库为本机 PostgreSQL 的 `ourtaiko_sso_dev`。依赖由 `uv.lock` 固定，需要 Python 3.12+、uv 和 PostgreSQL。
 
 ```sh
 uv sync --frozen
@@ -43,10 +43,9 @@ sh scripts/dev.sh
 - OurTaikoPlay 可用系统浏览器授权登录。打开游戏发起请求，在账号中心核对游戏屏幕上的验证码、账号和设备后确认；拒绝后可在游戏里重新发起。
 - 网站 OIDC 授权登录、RS256 ID token、发现文档、JWKS、UserInfo、授权撤销。
 - 本地演示应用：账号概览底部“开始体验”，完成授权码 + PKCE、签名/issuer/audience/nonce 校验及 UserInfo 查询。
-- 游戏认证内部 API：按服务签发 64 位十六进制 token、验证、撤销、批量公开昵称查询。
+- 游戏账号登录一次，按服务换取互相隔离的会话；内部 API 供业务后端验证、撤销会话和批量查询公开昵称。
 - 业务后端的通知邮件（`POST /internal/v1/users/mail`）：应用打开「允许给用户发通知邮件」后，可以请账号中心给某个账号的已验证邮箱发一封通知，自己看不到地址；同一个邮件 ID 只发一次。
 - 服务之间的 token 隔离、应用级管理权限、浏览器 CSRF、账号/IP 登录限流。
-- 保留原用户 ID 和 bcrypt 密码哈希的本地 Fanmade 导入工具。
 
 页面不依赖外部 CDN、字体、JavaScript 框架或前端构建服务。
 
@@ -67,35 +66,22 @@ sh scripts/dev.sh
 
 真正发送邮件时在 `.env` 配置 `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` 及 SMTP 参数。不要直接复制或提交原服务的 SMTP 密码。 注册验证、邮箱验证码登录、找回密码、业务通知四类邮件可以各用一个发信地址（`EMAIL_VERIFY_FROM`、`EMAIL_LOGIN_CODE_FROM`、`EMAIL_RESET_FROM`、`EMAIL_NOTICE_FROM` 及对应的 `_PASSWORD`），没配的类型沿用共用账号，见 `.env.example`。
 
-## 导入已有测试账号
-
-`.env` 中 `FANMADE_SOURCE_DATABASE_URL` 指向原本机测试库。源连接强制只读，导入使用事务，默认只做演练：
-
-```sh
-.venv/bin/python manage.py import_fanmade
-.venv/bin/python manage.py import_fanmade --apply
-```
-
-保留原用户 ID、登录名、昵称、密码哈希、邮箱及验证状态、注册时间。原来的 Fanmade 管理员映射为该应用的角色，不授予 SSO 管理员或 ESE 管理员权限。bcrypt 哈希直接兼容验证，成功登录后升级为 Django 默认密码哈希；不需要原密码。
-
-重复导入跳过已存在的 ID，不覆盖 SSO 中修改过的资料或密码。名称/邮箱/ID 冲突会回滚整次导入。旧会话不迁移，需要重新登录。这里是一次性迁移副本，不做双向同步；上线切换时必须冻结旧系统的账号写入，再进行最后导入与切换。
-
 ## 游戏后端接入
 
-详见 [API.md](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoSSO/docs/API.md)。机器可读的接口说明是 [docs/openapi.json](docs/openapi.json)（OpenAPI 3.0，可以直接导入 Swagger UI、Postman 等）：它由 `python manage.py export_openapi` 从路由导出，不要手工修改；改了接口就在 `accounts/openapi.py` 里改对应的说明再导出一次，测试会核对文件是不是最新的。Fanmade/ESE 的公开 `/api/v1/game/login` 保持不变，由它们的后端调用：
+详见 [API.md](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoSSO/docs/API.md)。机器可读的接口说明是 [docs/openapi.json](docs/openapi.json)（OpenAPI 3.0，可以直接导入 Swagger UI、Postman 等）：它由 `python manage.py export_openapi` 从路由导出，不要手工修改；改了接口就在 `accounts/openapi.py` 里改对应的说明再导出一次，测试会核对文件是不是最新的。
+
+业务后端不接触玩家的密码。玩家在账号中心登录游戏账号，游戏用它向账号中心换取某个业务服务的会话（`POST /api/v1/game/tokens`），再带着会话访问那个服务。业务后端这样确认会话是谁的：
 
 ```text
-POST /internal/v1/game/login
-X-Service-ID: fanmade
+POST /internal/v1/game/introspect
+X-Service-ID: <Client ID>
 X-Service-Key: <该服务的私有密钥>
 Content-Type: application/json
 
-{"username":"玩家登录名","password":"玩家密码"}
+{"accessToken":"游戏带来的会话"}
 ```
 
-成功响应保持现有 `user / accessToken / expiresIn` 结构。业务后端在需要身份时调用 introspect，使用返回的 `user.id` 保存业务记录，不接受客户端声明的用户 ID。服务密钥只保存在业务后端，不能打包进 YataiDON 或网页。
-
-Fanmade 网站和后端已接入本 SSO；YataiDON 沿用 Fanmade 游戏 API，由业务后端转接认证。ESE 曲库服务不属于本项目，不能由这些兼容接口推断其已经上线。
+业务后端在需要身份时调用 introspect，使用返回的 `user.id` 保存业务记录，不接受客户端声明的用户 ID。服务密钥只保存在业务后端，不能打包进游戏或网页。
 
 ## 网站接入
 
@@ -126,9 +112,3 @@ Fanmade 网站和后端已接入本 SSO；YataiDON 沿用 Fanmade 游戏 API，�
 不能通过给多个网站共享 `.ourtaiko.org` Cookie 来代替 OIDC。业务后端无需连接用户数据库，昵称通过受保护的批量接口获取，可在业务服务内短暂缓存。
 
 参考：[Django 认证](https://docs.djangoproject.com/en/5.2/topics/auth/default/)、[OAuth Toolkit OIDC](https://django-oauth-toolkit.readthedocs.io/en/stable/oidc.html)。
-
-## 已接入 Fanmade
-
-相邻 `../Fanmade/backend` 与 `../Fanmade/frontend` 已使用本项目认证。网站地址为 http://127.0.0.1:5173；完整启动/迁移说明见 [Fanmade SSO 接入](../Fanmade/backend/docs/SSO.md)。`seed_dev` 也登记 `ourtaiko-fanmade-web` 客户端和精确回调 URI。网站登录采用 OIDC + PKCE，游戏仍沿用原 API，由后端转接 SSO。
-
-运行 `.venv/bin/python manage.py smoke_fanmade` 可验证真实的登录、上传、游戏成绩、昵称同步和密码撤销；仅允许本地独立开发库，完成后清理本次记录。

@@ -29,10 +29,6 @@ class AccountAdmin(UserAdmin):
 
 ACCESS_FIELDS = (
     "enabled",
-    "allow_game",
-    "allow_account_tokens",
-    "allow_profiles",
-    "allow_web",
     "allow_external_link",
     "allow_mail",
 )
@@ -40,14 +36,6 @@ ACCESS_FIELDS = (
 
 class UnifiedApplicationForm(forms.ModelForm):
     enabled = forms.BooleanField(label="启用应用", required=False, initial=True)
-    allow_game = forms.BooleanField(label="允许游戏登录和会话接口", required=False)
-    allow_profiles = forms.BooleanField(label="允许用户资料查询", required=False)
-    allow_web = forms.BooleanField(label="允许网站令牌查询和撤销", required=False)
-    allow_account_tokens = forms.BooleanField(
-        label="允许游戏账号换取本应用的游戏会话",
-        required=False,
-        help_text="开启后，OurTaikoPlay 登录的账号可以直接获得本应用的游戏会话，无需再输入密码。需同时允许游戏接口。",
-    )
     allow_external_link = forms.BooleanField(
         label="允许外源账号查询和绑定",
         required=False,
@@ -86,12 +74,8 @@ class UnifiedApplicationForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        if data.get("client_type") != Application.CLIENT_CONFIDENTIAL and any(
-            data.get(field) for field in ("allow_game", "allow_account_tokens", "allow_profiles", "allow_web", "allow_mail")
-        ):
+        if data.get("client_type") != Application.CLIENT_CONFIDENTIAL and data.get("allow_mail"):
             raise forms.ValidationError("内部接口只允许能够保管密钥的 confidential 后端应用。")
-        if data.get("allow_account_tokens") and not data.get("allow_game"):
-            raise forms.ValidationError("游戏账号换取会话需要同时允许游戏登录和会话接口。")
         # Lookup and link are granted by the user signing in to this application through OIDC.
         if data.get("allow_external_link") and (
             data.get("client_type") != Application.CLIENT_CONFIDENTIAL
@@ -110,7 +94,10 @@ class UnifiedApplicationAdmin(admin.ModelAdmin):
         ("登录方式", {"fields": ("client_type", "authorization_grant_type", "redirect_uris", "algorithm")}),
         (
             "后端接口权限",
-            {"fields": [field for field in ACCESS_FIELDS if field != "enabled"]},
+            {
+                "fields": [field for field in ACCESS_FIELDS if field != "enabled"],
+                "description": "网站登录、游戏登录和查询用户的昵称、头像不需要权限，启用的 confidential 应用都可以。",
+            },
         ),
     )
 

@@ -22,12 +22,7 @@ class UnifiedAuthenticationTests(TestCase):
             algorithm="RS256",
             redirect_uris="http://localhost:9001/callback",
         )
-        self.access = ApplicationAccess.objects.create(
-            application=self.app,
-            allow_game=True,
-            allow_web=True,
-            allow_profiles=True,
-        )
+        self.access = ApplicationAccess.objects.create(application=self.app)
         self.token = AccessToken.objects.create(
             application=self.app,
             user=self.user,
@@ -45,10 +40,14 @@ class UnifiedAuthenticationTests(TestCase):
             HTTP_X_SERVICE_KEY=key,
         )
 
+    def game_session(self):
+        account = self.client.post("/api/v1/game/account/login", {"username": "player", "password": "Testing!4279"},
+            content_type="application/json").json()
+        return self.client.post("/api/v1/game/tokens", {"service": self.app.client_id}, content_type="application/json",
+            HTTP_AUTHORIZATION="Bearer " + account["token"]).json()
+
     def test_canonical_credentials_share_sessions_and_live_roles(self):
-        login = self.api("game/login", {"username": "player", "password": "Testing!4279"})
-        self.assertEqual(login.status_code, 200)
-        body = {"accessToken": login.json()["accessToken"]}
+        body = {"accessToken": self.game_session()["accessToken"]}
         self.assertEqual(GameSession.objects.get().client_id, self.app.pk)
         self.assertFalse(self.api("game/introspect", body).json()["user"]["isAdmin"])
         role = ClientRole.objects.create(user=self.user, client=self.app, is_admin=True)
@@ -91,8 +90,7 @@ class UnifiedAuthenticationTests(TestCase):
         )
         self.assertEqual(told()["socialAccounts"], [{"provider": "bilibili", "id": "4279"}])
         self.assertNotIn("某 UP", str(told()))
-        login = self.api("game/login", {"username": "player", "password": "Testing!4279"}).json()
-        self.assertEqual(login["user"]["socialAccounts"], [{"provider": "bilibili", "id": "4279"}])
+        self.assertEqual(self.game_session()["user"]["socialAccounts"], [{"provider": "bilibili", "id": "4279"}])
         # Another account's binding is not this one's, and an unlinked one is gone at once.
         other = User.objects.create_user(username="other", nickname="Other", password="Testing!4279")
         link.user = other
@@ -110,8 +108,8 @@ class UnifiedAuthenticationTests(TestCase):
             authorization_grant_type="client-credentials",
         )
         self.assertEqual(self.api(client_id="other", key="d" * 64).status_code, 401)
-        ApplicationAccess.objects.create(application=other, allow_web=True)
-        self.assertEqual(self.api(client_id="other", key="d" * 64).status_code, 403)
+        ApplicationAccess.objects.create(application=other)
+        self.assertEqual(self.api("users/mail", {}, "other", "d" * 64).status_code, 403)
         self.assertEqual(
             self.api("web/introspect", {"accessToken": self.token.token}, "other", "d" * 64).status_code, 401
         )
@@ -119,9 +117,6 @@ class UnifiedAuthenticationTests(TestCase):
         self.assertFalse(
             self.api("web/introspect", {"accessToken": self.token.token}).json()["user"]["isAdmin"]
         )
-        self.access.allow_game = False
-        self.access.save()
-        self.assertEqual(self.api("game/login", {}).status_code, 403)
         self.app.client_type = "public"
         self.app.save()
         self.assertEqual(self.api().status_code, 401)

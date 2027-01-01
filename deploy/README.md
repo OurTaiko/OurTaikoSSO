@@ -1,7 +1,6 @@
 # Deployment
 
-For the new portable **SSO + PostgreSQL** stack and the separately deployed
-Fanmade backend, see [Docker migration drill](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoSSO/docs/DOCKER.md). The shared database
+`compose.stack.yml` is a portable **SSO + PostgreSQL** stack. The shared database
 Compose belongs to this repository. Production switched to `compose.production.yml`
 on 2026-09-24; see [current production topology, backups and validation](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoSSO/docs/PRODUCTION.md).
 `compose.postgres.legacy.yml` preserves the pre-migration layout for reference only.
@@ -46,9 +45,6 @@ EMAIL_RESET_FROM=OurTaiko <security@mail.example.com>
 EMAIL_RESET_PASSWORD=<security@... SMTP password>
 EMAIL_NOTICE_FROM=OurTaiko <notice@mail.example.com>
 EMAIL_NOTICE_PASSWORD=<notice@... SMTP password>
-FANMADE_OIDC_CLIENT_ID=ourtaiko-fanmade-web
-FANMADE_OIDC_CLIENT_SECRET=<strong random secret>
-FANMADE_REDIRECT_URI=https://fanmade.ourtaiko.org/api/v1/auth/sso/callback
 S3_BUCKET=<bucket>
 AWS_REGION=<region, or "auto" for R2>
 S3_ENDPOINT_URL=<only for S3-compatible providers>
@@ -64,21 +60,14 @@ SSO site needs `client_max_body_size 6m;` (nginx/OpenResty default is 1 MB).
 
 Generate a persistent RSA 2048-bit or larger private key in the mounted data
 folder, owner 10001:10001, mode 0600. Use a separate PostgreSQL database and
-non-superuser role. Run migrations and `provision_fanmade` in a one-off container
-with the same environment/mount/network settings before starting Gunicorn.
-Provisioning is idempotent and refuses to silently rotate existing secrets.
+non-superuser role. Run migrations in a one-off container with the same
+environment/mount/network settings before starting Gunicorn, unless a migration
+says to release the code first. Register applications in the administration pages.
 
-To import old users, stop legacy account writes and take a complete database
-and file backup. Pass the old database URL only to the explicit
-`import_fanmade` command via FANMADE_SOURCE_DATABASE_URL. Run dry-run then
-`--apply`, verify all IDs and admin roles, then upgrade Fanmade backend to
-migration 018 using the same service and OAuth client credentials. Do not
-import local development accounts or keys to production. `seed_dev` is not
-used in production. Existing browser/game sessions will require login again.
+Do not import local development accounts or keys to production. `seed_dev` is not
+used in production.
 
-Back up both databases, application files, environment files and the OIDC key.
-Fanmade rollback requires the pre-018 database and old application versions;
-keep the SSO service/database available until rollback has been verified.
+Back up the database, application files, environment files and the OIDC key.
 
 ### 反向代理后的账号限流
 

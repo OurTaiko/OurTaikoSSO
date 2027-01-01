@@ -110,7 +110,7 @@ class AvatarTests(TestCase):
             authorization_grant_type="authorization-code",
             redirect_uris="http://localhost:9001/callback",
         )
-        ApplicationAccess.objects.create(application=app, allow_profiles=True)
+        ApplicationAccess.objects.create(application=app)
         lookup = self.client.post(
             "/internal/v1/users/lookup",
             {"userIds": [self.user.pk]},

@@ -23,7 +23,7 @@ class RefreshTests(TestCase):
             authorization_grant_type="authorization-code",
             algorithm="RS256",
         )
-        ApplicationAccess.objects.create(application=self.app, allow_web=True)
+        ApplicationAccess.objects.create(application=self.app)
         self.access = AccessToken.objects.create(
             user=self.user,
             application=self.app,

@@ -1,10 +1,7 @@
 import json
 import re
-import secrets
-from datetime import timedelta
 from functools import wraps
 
-from django.contrib.auth import authenticate
 from django.core.exceptions import RequestDataTooBig
 from django.db import IntegrityError, transaction
 from django.db.models.functions import Lower
@@ -15,7 +12,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from oauth2_provider.models import AccessToken, Application, RefreshToken, revoke_access_token
 
 from .models import ApplicationAccess, ClientRole, ExternalAudit, ExternalLink, GameSession, User
-from .security import allow_attempt, digest, login_allowed, service_key_valid
+from .security import allow_attempt, digest, service_key_valid
 
 TOKEN_TTL = 7 * 86400
 
@@ -31,8 +28,9 @@ def envelope(status, code, message="", data=None):
     return response
 
 
-def service_endpoint(capability, *, external=False):
-    """Authenticate a business backend by its Application and require one ApplicationAccess flag.
+def service_endpoint(capability=None, *, external=False):
+    """Authenticate a business backend by its Application and require one ApplicationAccess flag,
+    or none for what every enabled application may do.
 
     External endpoints answer every outcome, including authentication failures, in the
     {code, message, data} envelope and accept at most 32 KiB of JSON.
@@ -66,7 +64,7 @@ def service_endpoint(capability, *, external=False):
             )
             if not authenticated:
                 return fail(401, "SERVICE_UNAUTHORIZED", "业务服务凭证无效")
-            if not getattr(access, capability):
+            if capability and not getattr(access, capability):
                 return fail(403, "SERVICE_FORBIDDEN", "此应用未获准使用该接口")
             if request.content_type != "application/json":
                 return fail(415, "CONTENT_TYPE_INVALID", "请使用 JSON")
@@ -115,35 +113,6 @@ def user_payload(user, client):
     }
 
 
-@service_endpoint("allow_game")
-def game_login(request, client, body):
-    if set(body) != {"username", "password"} or not all(isinstance(v, str) for v in body.values()):
-        return problem(400, "REQUEST_INVALID", "需要 username 和 password")
-    if len(body["username"]) > 24 or not 1 <= len(body["password"]) <= 1024:
-        return problem(401, "LOGIN_INVALID", "用户名或密码不正确")
-    if not login_allowed(request, body["username"]):
-        response = problem(429, "RATE_LIMITED", "尝试次数过多，请稍后重试")
-        response["Retry-After"] = "600"
-        return response
-    user = authenticate(request, username=body["username"], password=body["password"])
-    if user is None:
-        return problem(401, "LOGIN_INVALID", "用户名或密码不正确")
-    with transaction.atomic():
-        # A password change between authentication and issuance must not create a valid new session.
-        locked = User.objects.select_for_update().get(pk=user.pk)
-        if not locked.is_active or locked.password != user.password:
-            return problem(401, "LOGIN_INVALID", "登录状态已改变，请重新登录")
-        token = secrets.token_hex(32)
-        GameSession.objects.create(
-            token_hash=digest(token),
-            user=locked,
-            client=client,
-            auth_version=locked.auth_version,
-            expires_at=timezone.now() + timedelta(seconds=TOKEN_TTL),
-        )
-    return JsonResponse({"user": user_payload(locked, client), "accessToken": token, "expiresIn": TOKEN_TTL})
-
-
 def find_session(client, body):
     token = body.get("accessToken")
     if set(body) != {"accessToken"} or not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{64}", token):
@@ -163,7 +132,7 @@ def find_session(client, body):
     return None
 
 
-@service_endpoint("allow_game")
+@service_endpoint()
 def introspect(request, client, body):
     session = find_session(client, body)
     if session is None:
@@ -173,7 +142,7 @@ def introspect(request, client, body):
     )
 
 
-@service_endpoint("allow_game")
+@service_endpoint()
 def revoke(request, client, body):
     session = find_session(client, body)
     if session:
@@ -181,7 +150,7 @@ def revoke(request, client, body):
     return JsonResponse({"ok": True})
 
 
-@service_endpoint("allow_profiles")
+@service_endpoint()
 def profiles(request, client, body):
     ids = body.get("userIds")
     if (
@@ -197,7 +166,7 @@ def profiles(request, client, body):
     )
 
 
-@service_endpoint("allow_profiles")
+@service_endpoint()
 def profiles_by_username(request, client, body):
     usernames = body.get("usernames")
     if (
@@ -238,7 +207,7 @@ def web_session(client, body, *, include_expired=False):
     )
 
 
-@service_endpoint("allow_web")
+@service_endpoint()
 def web_introspect(request, client, body):
     token = web_session(client, body)
     if token is None or "openid" not in token.scope.split():
@@ -246,7 +215,7 @@ def web_introspect(request, client, body):
     return JsonResponse({"user": user_payload(token.user, client), "expiresAt": token.expires.isoformat()})
 
 
-@service_endpoint("allow_web")
+@service_endpoint()
 def web_revoke(request, client, body):
     if set(body) - {"accessToken", "refreshToken"}:
         return problem(400, "REQUEST_INVALID", "凭证格式不正确")
@@ -274,7 +243,7 @@ def web_revoke(request, client, body):
     return JsonResponse({"ok": True})
 
 
-@service_endpoint("allow_profiles")
+@service_endpoint()
 def search_profiles(request, client, body):
     query, after = body.get("query"), body.get("after", "")
     if set(body) - {"query", "after"} or not isinstance(query, str) or not 1 <= len(query) <= 200:

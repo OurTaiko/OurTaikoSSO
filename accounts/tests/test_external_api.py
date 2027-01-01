@@ -103,7 +103,7 @@ class ExternalInterfaceTests(TestCase):
         self.authorize()
         ApplicationAccess.objects.filter(application=self.sakura).update(allow_external_link=False)
         self.assertEnvelope(self.lookup(), 403, "SERVICE_FORBIDDEN")
-        other = self.application("other-web", "o" * 64, allow_profiles=True)
+        other = self.application("other-web", "o" * 64)
         self.authorize(app=other)
         self.assertEnvelope(self.lookup(client_id="other-web", key="o" * 64), 403, "SERVICE_FORBIDDEN")
         ApplicationAccess.objects.filter(application=other).update(allow_external_link=True)
@@ -126,10 +126,10 @@ class ExternalInterfaceTests(TestCase):
         self.assertEnvelope(self.lookup(client_id="other-web", key="o" * 64), 404, "NOT_FOUND")
         self.assertEnvelope(self.lookup(), 200, "OK")
 
-    def test_sakura_cannot_use_other_internal_interfaces(self):
+    def test_sakura_cannot_write_to_people(self):
         response = self.client.post(
-            "/internal/v1/game/login",
-            {"username": "player", "password": "Testing!4279"},
+            "/internal/v1/users/mail",
+            {},
             content_type="application/json",
             HTTP_X_SERVICE_ID="sakura-web",
             HTTP_X_SERVICE_KEY=SAKURA_KEY,
@@ -428,7 +428,7 @@ class ExternalAdminTests(TestCase):
             self.assertNotContains(self.application_form(client_id), error)
             app = Application.objects.get(client_id=client_id)
             self.assertTrue(app.service_access.allow_external_link)
-            self.assertFalse(app.service_access.allow_profiles)
+            self.assertFalse(app.service_access.allow_mail)
 
     def test_consent_page_tells_the_user_about_email_and_binding(self):
         app = Application.objects.create(

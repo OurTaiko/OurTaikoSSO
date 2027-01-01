@@ -346,7 +346,7 @@ def sessions(request):
         "-created_at"
     )
     # A session traded for a game account is part of that device's sign-in, listed and ended
-    # with it; those here are the ones a service's own game/login gave.
+    # with it; those here are from before every one was traded for an account.
     games = GameSession.objects.filter(
         user=request.user, expires_at__gt=timezone.now(), account__isnull=True
     ).select_related("client")

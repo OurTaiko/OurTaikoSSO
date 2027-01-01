@@ -177,7 +177,7 @@ def logout(request, body):
 
 @game_endpoint("POST")
 def service_token(request, body):
-    """Trade the account for a game session of one service, as its game/login would give."""
+    """Trade the account for a game session of one service."""
     account = signed_in(request)
     if account is None:
         return problem(401, "UNAUTHORIZED", "登录已过期，请重新登录")
@@ -189,8 +189,6 @@ def service_token(request, body):
     if not (
         access
         and access.enabled
-        and access.allow_game
-        and access.allow_account_tokens
         and target.client_type == Application.CLIENT_CONFIDENTIAL
     ):
         return problem(403, "SERVICE_FORBIDDEN", "该服务不接受游戏账号登录")
