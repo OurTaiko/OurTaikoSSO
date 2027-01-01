@@ -17,6 +17,8 @@ from oauth2_provider.models import AccessToken, Application
 from accounts.models import ApplicationAccess, ClientRole, GameSession, User
 from accounts.security import digest
 
+from .games import sign_in_game
+
 PASSWORD = "Rhythm!Dev4279"
 
 
@@ -48,13 +50,12 @@ class AccountTests(TestCase):
             **headers,
         )
 
-    def game_account(self, username="player1", password=PASSWORD):
-        return self.client.post("/api/v1/game/account/login", {"username": username, "password": password},
-            content_type="application/json")
+    def web_login(self, username="player1", password=PASSWORD):
+        return self.client.post("/login/", {"username": username, "password": password})
 
-    def game_session(self, service="fanmade", **account):
+    def game_session(self, service="fanmade"):
         """What the game gets for a player who signs in to it: a session of one service."""
-        token = self.game_account(**account).json()["token"]
+        token = sign_in_game(self.user)["token"]
         response = self.client.post("/api/v1/game/tokens", {"service": service}, content_type="application/json",
             HTTP_AUTHORIZATION="Bearer " + token)
         self.assertEqual(response.status_code, 200)
@@ -106,7 +107,8 @@ class AccountTests(TestCase):
         self.user.is_active = False
         self.user.save()
         self.assertEqual(self.api("game/introspect", {"accessToken": token}).status_code, 401)
-        self.assertEqual(self.game_account().status_code, 401)
+        self.assertEqual(self.web_login().status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_a_service_cannot_sign_anyone_in_with_a_password(self):
         response = self.api("game/login", {"username": "player1", "password": PASSWORD})
@@ -132,17 +134,14 @@ class AccountTests(TestCase):
                 self.assertEqual(self.api(path, body).status_code, 400)
 
     def test_a_login_name_is_one_name_however_it_is_capitalised(self):
-        # Signing in: the website, the game, and the name as registered in the answer.
+        # Signing in.
         for name in ["player1", "Player1", "PLAYER1"]:
             browser = Client()
             response = browser.post("/login/", {"username": name, "password": PASSWORD})
             self.assertEqual(response.status_code, 302, name)
             self.assertEqual(browser.session["_auth_user_id"], self.user.pk)
-            response = self.game_account(name)
-            self.assertEqual(response.status_code, 200, name)
-            self.assertEqual(response.json()["user"]["username"], "player1")
         self.assertEqual(self.client.post("/login/", {"username": "PLAYER1", "password": "bad"}).status_code, 200)
-        self.assertEqual(self.game_account("PLAYER").status_code, 401)
+        self.assertEqual(self.web_login("PLAYER").status_code, 200)
         # Registering: a name that differs from someone's only in case is taken.
         response = self.client.post("/register/", {
             "username": "PLAYER1", "nickname": "别人", "email": "other@example.test",
@@ -159,8 +158,8 @@ class AccountTests(TestCase):
     def test_failed_sign_ins_count_together_however_the_name_is_capitalised(self):
         for attempt in range(15):
             name = ["player1", "Player1", "PLAYER1"][attempt % 3]
-            self.assertEqual(self.game_account(name, "bad").status_code, 401)
-        self.assertEqual(self.game_account("pLAYER1").status_code, 429)
+            self.assertNotContains(self.web_login(name, "bad"), "尝试次数过多")
+        self.assertContains(self.web_login("pLAYER1"), "尝试次数过多")
 
     def test_profiles_by_username_are_whole_names_minimal_and_current(self):
         path = "users/lookup-by-username"
@@ -201,13 +200,6 @@ class AccountTests(TestCase):
         access.update(enabled=False)
         for path, body in asks.items():
             self.assertEqual(self.api(path, body).status_code, 401, path)
-
-    def test_login_rate_limit_shared_with_browser(self):
-        for _ in range(15):
-            self.assertEqual(self.game_account(password="bad").status_code, 401)
-        self.assertEqual(self.game_account().status_code, 429)
-        response = self.client.post("/login/", {"username": "player1", "password": PASSWORD})
-        self.assertContains(response, "尝试次数过多")
 
     def test_browser_csrf_and_safe_redirect(self):
         browser = Client(enforce_csrf_checks=True)
@@ -346,7 +338,7 @@ class AccountTests(TestCase):
         self.user.password = "bcrypt$" + bcrypt.hashpw(PASSWORD.encode(), bcrypt.gensalt(rounds=4)).decode()
         self.user.save()
         self.assertIsNone(authenticate(username="player1", password="长" * 40))
-        self.assertEqual(self.game_account(password="x" * 100).status_code, 401)
+        self.assertEqual(self.web_login(password="x" * 100).status_code, 200)
 
     def test_unverified_email_cannot_reset_existing_account(self):
         self.user.email_verified = False
@@ -374,7 +366,7 @@ class AccountTests(TestCase):
         stale_user = User.objects.get(pk=self.user.pk)
         self.user.set_password("NewerPassword!8279")
         self.user.save()
-        token = self.game_session(password="NewerPassword!8279")["accessToken"]
+        token = self.game_session()["accessToken"]
         stale_user.last_login = timezone.now()
         stale_user.save(update_fields=["last_login"])
         self.assertEqual(self.api("game/introspect", {"accessToken": token}).status_code, 200)

@@ -1,5 +1,5 @@
-"""Game accounts: the game signs in once (in the player's browser, or with a username and
-password) and keeps a token that slides forward on each use. The token is only ever sent
+"""Game accounts: the game signs in once, in the player's browser (game_authorization), and
+keeps a token that slides forward on each use. The token is only ever sent
 here; the game trades it for ordinary per-service game sessions, so business services keep
 their isolation. A traded session belongs to its account and ends with it."""
 
@@ -11,8 +11,6 @@ from datetime import timedelta
 from functools import wraps
 
 from django.conf import settings
-from django.contrib.auth import authenticate
-from django.db import transaction
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -20,8 +18,8 @@ from django.views.decorators.debug import sensitive_post_parameters
 from oauth2_provider.models import Application
 
 from .api import TOKEN_TTL, problem, user_payload
-from .models import ApplicationAccess, GameAccount, GameSession, User
-from .security import digest, login_allowed
+from .models import ApplicationAccess, GameAccount, GameSession
+from .security import digest
 
 # Each use moves the expiry forward, but at most once a minute to spare the database.
 TOUCH_INTERVAL = timedelta(minutes=1)
@@ -117,34 +115,6 @@ def device_name(value):
         return ""
     printable = "".join(c for c in value if not unicodedata.category(c).startswith("C"))
     return printable.strip()[:80]
-
-
-@game_endpoint("POST")
-def login(request, body):
-    if (
-        not {"username", "password"} <= set(body) <= {"username", "password", "deviceName"}
-        or not isinstance(body["username"], str)
-        or not isinstance(body["password"], str)
-    ):
-        return problem(400, "REQUEST_INVALID", "需要 username 和 password")
-    if len(body["username"]) > 24 or not 1 <= len(body["password"]) <= 1024:
-        return problem(401, "LOGIN_INVALID", "用户名或密码不正确")
-    client = game_client()
-    if client is None:
-        return problem(403, "GAME_DISABLED", "游戏登录暂不可用")
-    if not login_allowed(request, body["username"]):
-        response = problem(429, "RATE_LIMITED", "尝试次数过多，请稍后重试")
-        response["Retry-After"] = "600"
-        return response
-    user = authenticate(request, username=body["username"], password=body["password"])
-    if user is None:
-        return problem(401, "LOGIN_INVALID", "用户名或密码不正确")
-    with transaction.atomic():
-        # A password change between authentication and issuance must not create a valid sign-in.
-        locked = User.objects.select_for_update().get(pk=user.pk)
-        if not locked.is_active or locked.password != user.password:
-            return problem(401, "LOGIN_INVALID", "登录状态已改变，请重新登录")
-        return issue_account(locked, client, device_name(body.get("deviceName")))
 
 
 def issue_account(user, client, device):

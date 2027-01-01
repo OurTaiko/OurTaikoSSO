@@ -51,31 +51,32 @@ class Command(BaseCommand):
                 )
 
             def sign_in(password):
-                return requests.post(
-                    base + "/api/v1/game/account/login",
-                    json={"username": user.username, "password": password},
-                    timeout=10,
-                )
+                return form("/login/", {"username": user.username, "password": password})
 
-            def game_session(password):
-                account = sign_in(password)
-                account.raise_for_status()
+            def game(path, body, token=None):
                 response = requests.post(
-                    base + "/api/v1/game/tokens",
-                    json={"service": config["demo"]["serviceId"]},
-                    headers={"Authorization": "Bearer " + account.json()["token"]},
+                    base + "/api/v1/game/" + path,
+                    json=body,
+                    headers={"Authorization": "Bearer " + token} if token else {},
                     timeout=10,
                 )
                 response.raise_for_status()
-                return response.json()["accessToken"]
+                return response.json()
+
+            def game_session():
+                """The game signs in through the browser above, and gets a session of the service."""
+                grant = game("account/device", {"deviceName": "smoke_live"})
+                form("/game/authorize/", {"code": grant["userCode"], "confirm": "yes"}).raise_for_status()
+                account = game("account/device/token", {"deviceCode": grant["deviceCode"]})
+                return game("tokens", {"service": config["demo"]["serviceId"]}, account["token"])["accessToken"]
 
             try:
-                token = game_session(password)
+                response = sign_in(password)
+                assert response.status_code == 200 and "你好，HTTP 联调" in response.text
+                token = game_session()
                 assert len(token) == 64
                 assert api("game/introspect", {"accessToken": token}).json()["user"]["id"] == user.pk
                 assert api("game/introspect", {"accessToken": token}, "ese").status_code == 401
-                response = form("/login/", {"username": user.username, "password": password})
-                assert response.status_code == 200 and "你好，HTTP 联调" in response.text
                 response = form("/profile/", {"nickname": "HTTP 联调完成", "preferred_language": "zh-hans"})
                 assert response.status_code == 200 and "个人资料已更新" in response.text
                 assert (
@@ -89,8 +90,10 @@ class Command(BaseCommand):
                 )
                 assert response.status_code == 200 and "密码已更新" in response.text
                 assert api("game/introspect", {"accessToken": token}).status_code == 401
-                assert sign_in(password).status_code == 401
-                new_token = game_session(new_password)
+                browser.cookies.clear()
+                assert 'name="password"' in sign_in(password).text
+                assert "你好，HTTP 联调完成" in sign_in(new_password).text
+                new_token = game_session()
                 assert api("game/revoke", {"accessToken": new_token}).status_code == 200
                 assert api("game/introspect", {"accessToken": new_token}).status_code == 401
             finally:
@@ -99,5 +102,5 @@ class Command(BaseCommand):
                 ).delete()
                 user.delete()
         self.stdout.write(
-            "PASS: real HTTP/PostgreSQL game login, audience, web login/CSRF, nickname, password change, old-password rejection, and token revocation. Temporary account removed."
+            "PASS: real HTTP/PostgreSQL web login/CSRF, game sign-in through the browser, audience, nickname, password change, old-password rejection, and token revocation. Temporary account removed."
         )

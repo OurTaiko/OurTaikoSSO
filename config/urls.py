@@ -56,7 +56,6 @@ urlpatterns = [
     path("connections/revoke/", views.revoke_connection, name="revoke-connection"),
     path("healthz", views.health),
     path("readyz", views.ready),
-    path("api/v1/game/account/login", game_accounts.login),
     path("game/authorize/", game_authorization.approve, name="game-authorize"),
     path("api/v1/game/account/device", game_authorization.start),
     path("api/v1/game/account/device/token", game_authorization.exchange),
